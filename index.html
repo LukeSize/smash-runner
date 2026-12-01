@@ -1491,18 +1491,11 @@ function update(dt){
 
 /* ------------------------------------------------------------- input */
 const touches=new Map();
-const SWIPE_PX=()=>Math.max(26,Math.min(60,innerHeight*0.07));
 function pressStart(id,x,y){
   unlockAudio();
   if(S.mode==='title'){ newGame('play'); touches.set(id,{x0:x,y0:y,t0:now(),consumed:true}); return; }
   if(S.mode==='dead'){ if(S.deadT>0.9) newGame('play'); touches.set(id,{x0:x,y0:y,t0:now(),consumed:true}); return; }
   touches.set(id,{x0:x,y0:y,t0:now(),swiped:false,consumed:false});
-}
-function pressMove(id,x,y){
-  const t=touches.get(id); if(!t||t.swiped||t.consumed) return;
-  const dy=y-t.y0,dx=x-t.x0;
-  if(dy>SWIPE_PX()&&dy>Math.abs(dx)*1.1){ t.swiped=true; doSwipe(); }
-  else if(-dy>SWIPE_PX()&&-dy>Math.abs(dx)*1.1){ t.swiped=true; doJump(); }
 }
 function pressEnd(id){
   unlockAudio(); // iOS only lets audio start on some gestures: try on release too
@@ -1516,10 +1509,40 @@ function pressEnd(id){
   }
   else doJab();
 }
-cv.addEventListener('pointerdown',e=>{ e.preventDefault(); try{ cv.setPointerCapture(e.pointerId); }catch(_){} pressStart('p'+e.pointerId,e.clientX,e.clientY); });
-cv.addEventListener('pointermove',e=>{ pressMove('p'+e.pointerId,e.clientX,e.clientY); });
-cv.addEventListener('pointerup',e=>{ e.preventDefault(); pressEnd('p'+e.pointerId); });
-cv.addEventListener('pointercancel',e=>{ touches.delete('p'+e.pointerId); });
+/* Road buttons (Luke: buttons instead of swipes). PUNCH bottom-right for the
+   right thumb (tap = jab, hold = charge); SLAM and JUMP bottom-left for the
+   left thumb. They sit in the road band, so thumbs never cover the action;
+   each catches a touch a little outside its circle, and all three work at once. */
+function buttonLayout(){
+  const y=VH-VH*T.thumbRoom*0.5;
+  return {
+    slam:{x:100+INSET_L,y,r:66,label:'SLAM'},
+    jump:{x:252+INSET_L,y,r:66,label:'JUMP'},
+    punch:{x:HUDW-128-INSET_R,y,r:92,label:'PUNCH'},
+  };
+}
+function buttonAt(cx,cy){
+  const x=cx*DPR/HSCALE,y=cy*DPR/HSCALE; let best=null,bd=1e9;
+  for(const [k,b] of Object.entries(buttonLayout())){ const d=Math.hypot(x-b.x,y-b.y); if(d<b.r*1.35&&d<bd){ bd=d; best=k; } }
+  return best;
+}
+const btnHeld=new Map(); // pointer id -> which button it is pressing
+cv.addEventListener('pointerdown',e=>{
+  e.preventDefault(); try{ cv.setPointerCapture(e.pointerId); }catch(_){}
+  const id='p'+e.pointerId;
+  if(S.mode!=='play'){ pressStart(id,e.clientX,e.clientY); return; } // title / game over: tap anywhere
+  unlockAudio();
+  const b=buttonAt(e.clientX,e.clientY); if(!b) return;
+  btnHeld.set(id,b);
+  if(b==='punch') pressStart(id,e.clientX,e.clientY);
+  else if(b==='jump') doJump();
+  else doSwipe(); // slam: ground punch launch on the ground, the dive in the air
+});
+cv.addEventListener('pointerup',e=>{
+  e.preventDefault(); const id='p'+e.pointerId,b=btnHeld.get(id); btnHeld.delete(id);
+  if(b==='punch'||touches.has(id)) pressEnd(id); else unlockAudio();
+});
+cv.addEventListener('pointercancel',e=>{ touches.delete('p'+e.pointerId); btnHeld.delete('p'+e.pointerId); });
 addEventListener('contextmenu',e=>e.preventDefault());
 // iOS: a held touch that drifts a little opens the text magnifier, a double tap
 // zooms, a pinch scales the page. Cancelling the touch events on the game
@@ -1691,7 +1714,8 @@ function render(){
     ctx.strokeText(c.text,HUDW/2,y); ctx.fillStyle=c.col; ctx.fillText(c.text,HUDW/2,y);
     ctx.font='700 16px system-ui,-apple-system,Arial'; ctx.strokeText(c.sub,HUDW/2,y+34); ctx.fillStyle='#fff'; ctx.fillText(c.sub,HUDW/2,y+34); });
   ctx.globalAlpha=1;
-  if(S.mode==='title') overlay('SMASH RUNNER',['TAP  — jab (mash it)  ·  SWIPE UP  — jump','HOLD + RELEASE  — heavy · let go in the flash for a PERFECT punch','SWIPE DOWN  — ground punch launch (recharges) · in the air: slam, harder from higher','punch open POWER CRATES for upgrades','','tap to start'],0.55);
+  drawButtons();
+  if(S.mode==='title') overlay('SMASH RUNNER',['PUNCH  — tap to jab (mash it) · hold to charge, let go in the flash for a PERFECT','JUMP  — once per landing (in the air: his flip)','SLAM  — ground punch launch (recharges) · in the air: dive, harder from higher','punch open POWER CRATES for upgrades','','tap to start'],0.55);
   if(S.mode==='dead'&&S.deadT>0.35) overlay('LEFT BEHIND',[fmt(S.money)+' in damage · '+S.breaks+' things smashed',S.newBest?'NEW BEST':'best '+fmt(S.best),'',S.deadT>0.9?'tap to run again':''],0.6);
   if(PORTRAIT){ ctx.setTransform(1,0,0,1,0,0); ctx.fillStyle='rgba(10,8,20,.92)'; ctx.fillRect(0,0,W,H); ctx.setTransform(DPR,0,0,DPR,0,0);
     ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.font='800 22px system-ui,-apple-system,Arial'; ctx.fillText('turn your phone sideways',innerWidth/2,innerHeight/2); }
@@ -1713,6 +1737,39 @@ function drawLaunchMeter(p){
   } else {
     ctx.strokeStyle=p.cdDeny>0?'#ff4a4a':'rgba(120,200,255,.9)'; ctx.lineWidth=3;
     ctx.beginPath(); ctx.ellipse(gx,y,rx,ry,0,-Math.PI/2,-Math.PI/2+k*6.283); ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawButtons(){
+  if(S.mode!=='play') return;
+  const L=buttonLayout(),p=S.player,held=new Set(btnHeld.values());
+  ctx.save(); ctx.textAlign='center'; ctx.textBaseline='middle';
+  for(const [k,b] of Object.entries(L)){
+    const down=held.has(k);
+    let ready=1;
+    if(k==='slam'&&p.ground&&p.launchCD>0) ready=clamp(1-p.launchCD/launchCooldown(),0,1);
+    if(k==='jump'&&!p.jumpReady) ready=0;
+    ctx.fillStyle=down?'rgba(255,255,255,.30)':'rgba(255,255,255,.10)';
+    ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,6.283); ctx.fill();
+    ctx.lineWidth=3; ctx.strokeStyle=ready>=1?'rgba(255,255,255,.7)':'rgba(255,255,255,.22)'; ctx.stroke();
+    if(k==='slam'&&ready<1){ // the launch recharging, filling round from the top
+      ctx.lineWidth=6; ctx.strokeStyle=p.cdDeny>0?'#ff4a4a':'rgba(120,200,255,.95)';
+      ctx.beginPath(); ctx.arc(b.x,b.y,b.r-4,-Math.PI/2,-Math.PI/2+ready*6.283); ctx.stroke();
+    }
+    if(k==='punch'&&p.charging){ // the charge, and the PERFECT flash, on the button too
+      const held_=heldTime(),u=clamp((held_-T.holdThreshold)/T.chargeFull,0,1),over=held_-T.holdThreshold-T.chargeFull;
+      if(over>=0&&over<=T.perfectWindow){ ctx.fillStyle='rgba(255,214,70,.75)'; ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,6.283); ctx.fill(); }
+      ctx.lineWidth=7; ctx.strokeStyle=over>T.perfectWindow?'rgba(170,170,190,.7)':'#ffd25a';
+      ctx.beginPath(); ctx.arc(b.x,b.y,b.r-5,-Math.PI/2,-Math.PI/2+u*6.283); ctx.stroke();
+    }
+    // icon
+    const a=ready>=1?0.95:0.35; ctx.fillStyle=`rgba(255,255,255,${a})`; ctx.strokeStyle=`rgba(255,255,255,${a})`;
+    ctx.lineWidth=7; ctx.lineCap='round'; ctx.lineJoin='round';
+    if(k==='jump'){ ctx.beginPath(); ctx.moveTo(b.x-18,b.y-2); ctx.lineTo(b.x,b.y-20); ctx.lineTo(b.x+18,b.y-2); ctx.stroke(); }
+    else if(k==='slam'){ ctx.beginPath(); ctx.moveTo(b.x-18,b.y-22); ctx.lineTo(b.x,b.y-4); ctx.lineTo(b.x+18,b.y-22); ctx.stroke();
+      ctx.lineWidth=5; ctx.beginPath(); ctx.moveTo(b.x-22,b.y+4); ctx.lineTo(b.x+22,b.y+4); ctx.stroke(); }
+    else { ctx.beginPath(); for(let i=0;i<12;i++){ const ang=i/12*6.283,r=i%2?12:26; ctx.lineTo(b.x+Math.cos(ang)*r,b.y-8+Math.sin(ang)*r); } ctx.closePath(); ctx.fill(); }
+    ctx.font='800 15px system-ui,-apple-system,Arial'; ctx.fillText(b.label,b.x,b.y+(k==='punch'?38:30));
   }
   ctx.restore();
 }
