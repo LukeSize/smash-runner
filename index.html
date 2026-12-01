@@ -9,7 +9,9 @@
 <style>
 html,body{margin:0;height:100%;background:#0d0b16;overflow:hidden;touch-action:none;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
-canvas{display:block;position:fixed;left:0;top:0}
+canvas{display:block;position:fixed;left:0;top:0;touch-action:none}
+/* iOS: no text-selection loupe, callout or tap flash anywhere in the game */
+*{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 /* MOVES panel: pick any of his Stick Fight animations for each action */
 #movesBtn{position:fixed;z-index:5;top:max(74px,calc(env(safe-area-inset-top,0px) + 66px));right:max(18px,calc(env(safe-area-inset-right,0px) + 12px));
   font:800 12px/1 system-ui,-apple-system,Arial;letter-spacing:.12em;color:#fff;background:rgba(20,16,34,.55);
@@ -111,8 +113,8 @@ const T={
   debrisShare:0.25,   // the most of anything's health debris can take in total (punches do the rest)
   runLegs:true,       // on the ground his legs keep running under every punch
   punchLean:1,        // torso while punching on the run: 1 = the run's forward lean, 0 = the clip's own torso
-  viewH:480,          // world height on screen (zoom): he stands about a quarter of the screen tall
-  thumbRoom:0.3,      // share of the screen below the street: plain road for the thumbs to rest on
+  viewH:560,          // world height on screen (zoom): he stands about a fifth of the screen tall
+  thumbRoom:0.36,     // share of the screen below the street: plain road for the thumbs to rest on
   launchCooldown:3,   // seconds before the ground punch can launch him again
   perfectWindow:0.13, // seconds after full charge when a release is PERFECT
   perfectMult:2.6,    // a perfect punch's damage over a full charge
@@ -1519,6 +1521,12 @@ cv.addEventListener('pointermove',e=>{ pressMove('p'+e.pointerId,e.clientX,e.cli
 cv.addEventListener('pointerup',e=>{ e.preventDefault(); pressEnd('p'+e.pointerId); });
 cv.addEventListener('pointercancel',e=>{ touches.delete('p'+e.pointerId); });
 addEventListener('contextmenu',e=>e.preventDefault());
+// iOS: a held touch that drifts a little opens the text magnifier, a double tap
+// zooms, a pinch scales the page. Cancelling the touch events on the game
+// screen stops all three; pointer events (the game's input) still arrive.
+for(const type of ['touchstart','touchmove','touchend']) cv.addEventListener(type,e=>{ if(e.cancelable) e.preventDefault(); },{passive:false});
+for(const type of ['gesturestart','gesturechange','gestureend']) addEventListener(type,e=>e.preventDefault(),{passive:false});
+addEventListener('selectstart',e=>{ if(!(e.target instanceof Element&&e.target.closest('#movesPanel'))) e.preventDefault(); });
 addEventListener('keydown',e=>{
   if(pickOpen){ const i=['Digit1','Digit2','Digit3'].indexOf(e.code); if(i>=0&&S.pickOptions&&S.pickOptions[i]&&!document.getElementById('upPick').classList.contains('locked')) chooseUpgrade(S.pickOptions[i]); return; }
   if(e.repeat||!movesPanel.hidden) return;
