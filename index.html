@@ -1,0 +1,1879 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Smash Runner</title>
+<style>
+html,body{margin:0;height:100%;background:#0d0b16;overflow:hidden;touch-action:none;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+canvas{display:block;position:fixed;left:0;top:0}
+/* MOVES panel: pick any of his Stick Fight animations for each action */
+#movesBtn{position:fixed;z-index:5;top:max(74px,calc(env(safe-area-inset-top,0px) + 66px));right:max(18px,calc(env(safe-area-inset-right,0px) + 12px));
+  font:800 12px/1 system-ui,-apple-system,Arial;letter-spacing:.12em;color:#fff;background:rgba(20,16,34,.55);
+  border:1px solid rgba(255,255,255,.35);border-radius:6px;padding:9px 12px;touch-action:manipulation}
+#movesPanel{position:fixed;z-index:6;top:0;right:0;bottom:0;width:min(560px,100vw);overflow-y:auto;-webkit-overflow-scrolling:touch;
+  background:#15121f;color:#eee8f6;font:14px/1.35 system-ui,-apple-system,Arial;box-shadow:-8px 0 30px rgba(0,0,0,.5);
+  padding:14px max(16px,env(safe-area-inset-right,0px)) 24px 16px;box-sizing:border-box;touch-action:pan-y}
+#movesPanel[hidden]{display:none}
+#movesPanel .head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+#movesPanel .head b{font-size:16px;letter-spacing:.14em}
+#movesPanel .head span{flex:1;color:#a69cb8;font-size:12px}
+#movesPanel button{font:700 13px system-ui,-apple-system,Arial;color:#15121f;background:#ffb35c;border:0;border-radius:6px;padding:8px 14px}
+#movesPanel button.quiet{background:transparent;color:#eee8f6;border:1px solid #4a4160}
+#mpPreview{position:sticky;top:-14px;display:block;width:100%;height:150px;background:#221c33;border-radius:8px;margin-bottom:10px;z-index:1}
+#mpRows{display:grid;gap:8px}
+#movesPanel .row{display:grid;grid-template-columns:118px minmax(0,1fr);gap:4px 10px;align-items:center;padding:8px;border-radius:8px;background:#1d1829}
+#movesPanel .row.on{outline:2px solid #ffb35c}
+#movesPanel .row label{font-weight:700;font-size:13px}
+#movesPanel select{width:100%;min-width:0;font:13px system-ui,-apple-system,Arial;background:#2a2340;color:#eee8f6;border:1px solid #4a4160;border-radius:6px;padding:6px}
+#movesPanel .speed{grid-column:2;display:flex;align-items:center;gap:8px;font-size:12px;color:#a69cb8}
+#movesPanel .speed input{flex:1}
+#movesPanel .speed output{width:42px;text-align:right;font-variant-numeric:tabular-nums}
+#movesPanel .foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+#movesPanel .foot label{flex:1 1 220px}
+#movesPanel .foot label.lean{display:flex;align-items:center;gap:8px;flex-basis:100%}
+#movesPanel .foot label.lean input{flex:1}
+/* upgrade pick: the game stops until one is chosen */
+#upPick{position:fixed;inset:0;z-index:7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+  background:rgba(10,8,22,.72);padding:16px max(16px,env(safe-area-inset-right,0px)) 16px max(16px,env(safe-area-inset-left,0px));
+  font:14px/1.3 system-ui,-apple-system,Arial;color:#fff;touch-action:manipulation}
+#upPick[hidden]{display:none}
+#upPick .uptitle{font-weight:900;font-size:22px;letter-spacing:.16em}
+#upCards{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;max-width:100%}
+#upPick .upcard{position:relative;display:flex;flex-direction:column;gap:6px;align-items:flex-start;text-align:left;width:min(220px,30vw);min-width:150px;
+  padding:16px 14px 14px;border:0;border-radius:10px;background:#1d1829;color:#fff;font:inherit;border-top:6px solid var(--c);cursor:pointer}
+#upPick .upcard b{font-size:17px;letter-spacing:.06em;color:var(--c)}
+#upPick .upcard .lv{font-weight:800;font-size:13px;color:#d9d2e8}
+#upPick .upcard .felt{font-size:14px;color:#fff}
+#upPick .upcard .key{position:absolute;top:8px;right:10px;font-size:11px;color:#8a809e}
+#upPick .upcard:active,#upPick .upcard:focus-visible{outline:3px solid var(--c)}
+#upPick.locked .upcard{opacity:.55;pointer-events:none}
+</style>
+<script src="sfx-data.js?v=80d0dc3d0f"></script>
+<script src="sf-anims.js?v=dc31086b66"></script>
+<script src="sf-rig.js?v=04bd005fba"></script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Smash Runner">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#14111c">
+</head>
+<body>
+<canvas id="c"></canvas>
+<button id="movesBtn" type="button">MOVES</button>
+<div id="upPick" hidden><div class="uptitle">PICK AN UPGRADE</div><div id="upCards"></div></div>
+<div id="movesPanel" hidden>
+  <div class="head"><b>MOVES</b><span>Pick any Stick Fight animation for each action. Tap a row to preview it.</span><button id="mpClose" type="button">Done</button></div>
+  <canvas id="mpPreview"></canvas>
+  <div id="mpRows"></div>
+  <div class="foot">
+    <label><input type="checkbox" id="mpLegs"> Legs keep running during punches</label>
+    <label class="lean">Torso lean while jabbing <input type="range" id="mpLean" min="0" max="1" step="0.05"> <output id="mpLeanOut"></output></label>
+    <label class="lean">Debris damage (most of anything's health) <input type="range" id="mpShare" min="0" max="1" step="0.05"> <output id="mpShareOut"></output></label>
+    <label><input type="checkbox" id="mpDebris"> Debris at full strength (can finish things off)</label>
+    <button id="mpReset" type="button" class="quiet">Reset all</button>
+  </div>
+</div>
+<script>
+'use strict';
+/* SMASH RUNNER - punch-everything auto runner prototype.
+   Tap = jab, hold + release = heavy (in the air: fling forward),
+   swipe down = punch the ground and rocket up (in the air: slam).
+   Desktop: Space/J = punch (tap or hold), S/Down = swipe down.
+   ?mute silences audio, ?god disables death. SR in the console exposes
+   state, the live TUNING (SR.T) and test hooks. */
+
+const QS=new URLSearchParams(location.search);
+const MUTED=QS.has('mute'), GOD=QS.has('god');
+const VH=720, GROUND=612, G=2600, PAD=4, SPR=2;
+const OUT='#11141b';
+
+// Feel values, live: tweak SR.T.* from the console while playing.
+const T={
+  runSpeed:390, runSpeedMax:600, speedRamp:3.5,
+  anchor:0.34, catchUp:3, catchUpMax:330,
+  jabReach:100, jabDmg:1, jabDur:0.15, jabHitAt:0.035, jabLock:0.07,
+  holdThreshold:0.17, chargeFull:0.5,
+  heavyReach:150, heavyDmgMin:3, heavyDmgMax:12, heavyDur:0.32,
+  launchV:1320, slamV:1900, airPop:330,
+  jumpHeight:160,     // swipe-up jump: clears a bench or hydrant, not a launch
+  flingMin:650, flingMax:1450, flingTime:0.32,
+  hitstopChip:0.03, hitstopBreak:0.06, hitstopHeavy:0.12,
+  shakeChip:3, shakeBreak:8, shakeHeavy:18,
+  volume:1,
+  animBlend:0.07,     // seconds to blend from one of his clips into the next
+  heroScale:1,        // his drawn size (his Stick Fight proportions at 1)
+  debrisFinishes:false, // flying debris can wear things down but the last hit is always a fist
+  debrisShare:0.25,   // the most of anything's health debris can take in total (punches do the rest)
+  runLegs:true,       // on the ground his legs keep running under every punch
+  punchLean:1,        // torso while punching on the run: 1 = the run's forward lean, 0 = the clip's own torso
+  viewH:480,          // world height on screen (zoom): he stands about a quarter of the screen tall
+  thumbRoom:0.3,      // share of the screen below the street: plain road for the thumbs to rest on
+  launchCooldown:3,   // seconds before the ground punch can launch him again
+  perfectWindow:0.13, // seconds after full charge when a release is PERFECT
+  perfectMult:2.6,    // a perfect punch's damage over a full charge
+  crateFirst:120, crateGap:[200,280], // metres to the first power crate, and between crates
+  riseEase:4,         // Stick Fight's JUMP_RISE_EASE: the jump's push-off lands in the first frames up
+};
+
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const lerp=(a,b,t)=>a+(b-a)*t;
+const pick=a=>a[(Math.random()*a.length)|0];
+const now=()=>performance.now()/1000;
+const fmt=n=>'$'+Math.round(n).toLocaleString('en-US');
+
+/* ------------------------------------------------------------ canvas */
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+let DPR=1,SCALE=1,VIEWW=1280,PORTRAIT=false,INSET_L=0,INSET_R=0;
+// The world is drawn zoomed (T.viewH units tall); the HUD keeps its own
+// 720-unit scale so text stays the same size on every screen.
+let HSCALE=1,HUDW=1280;
+// reads the phone's notch / home-bar insets so the HUD stays clear of them
+const insetProbe=document.createElement('div');
+insetProbe.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)';
+document.body.appendChild(insetProbe);
+function resize(){
+  DPR=Math.min(window.devicePixelRatio||1,2);
+  const w=innerWidth,h=innerHeight;
+  cv.style.width=w+'px'; cv.style.height=h+'px';
+  cv.width=Math.round(w*DPR); cv.height=Math.round(h*DPR);
+  SCALE=cv.height/T.viewH; VIEWW=cv.width/SCALE; PORTRAIT=h>w*1.05;
+  HSCALE=cv.height/VH; HUDW=cv.width/HSCALE;
+  const cs=getComputedStyle(insetProbe);
+  INSET_L=(parseFloat(cs.paddingLeft)||0)*DPR/HSCALE; INSET_R=(parseFloat(cs.paddingRight)||0)*DPR/HSCALE;
+  bgCache.clear();
+}
+addEventListener('resize',resize);
+
+/* ------------------------------------------------------------- sound
+   Banks and levels copied from Stick Fight (its per-take gainDb + bus
+   levels, which came from the runner), so the balance he already tuned
+   carries over. Files ride in sfx-data.js as base64 (ogg + m4a fallback
+   for Safari) so the page works straight off the disk. */
+const tk=(...p)=>p.map(x=>Array.isArray(x)?x:[x,0]);
+const BANKS={
+  jabHit:{v:tk('BRS_Punch_Face_Low_Tight.ogg','BRS_Punch_Face_Med_Generic_04.ogg',['punch-face-fistcuff.ogg',-3.85]),bus:-9.86,p:[-0.2,1],max:6},
+  heavyHit:{v:tk('BRS_Punch_Face_Low_Crack_Big.ogg',['punch-crisp-hard-01.ogg',-5.05],['punch-crisp-hard-02.ogg',-6.05],['punch-crisp-hard-03.ogg',-6.35],['punch-face-hard.ogg',-2.95]),bus:-7.53,p:[-1.05,-0.17],max:6},
+  swingLight:{v:tk('swing-whip-01.ogg','swing-whip-03.ogg','swing-whip-04.ogg',['swing-airy-01.ogg',-5.15],['swing-swipe-02.ogg',-6.15],['swing-swipe-06.ogg',-5.05]),bus:-5.31,p:[-0.2,1],max:5},
+  swingHeavy:{v:tk('swing-heavy-01.ogg','swing-heavy-02.ogg','swing-heavy-04.ogg','swing-heavy-05.ogg','swing-heavy-06.ogg'),bus:-3.38,p:[-1.45,-0.17],max:5},
+  wood:{v:tk('woodbreak1.ogg',['woodbreakB.ogg',-12.52],['woodbreakC.ogg',-10.48]),bus:-5.85,p:[-1.4,1.4],max:4},
+  hvac:{v:tk(['hvacBreakA.ogg',-4.4],['hvacBreakC.ogg',-9.81],['hvacBreakE.ogg',-3.7],'hvacBreakF.ogg',['hvacBreakG.ogg',-0.6]),bus:-8.68,p:[-0.7,0.7],max:3},
+  glassCrash:{v:tk('glassCrashA.ogg','glassCrashB.ogg','glassCrashC.ogg','glassCrashD.ogg','glassCrashE.ogg'),bus:-14.5,p:[-0.35,0.35],max:3},
+  glassDebris:{v:tk('glassDebrisA.ogg','glassDebrisB.ogg','glassDebrisC.ogg','glassDebrisD.ogg'),bus:-15.8,p:[-0.5,0.5],max:3},
+  stone:{v:tk(['stoneBreakA.ogg',-4.9],['stoneBreakB.ogg',-5.1],['stoneBreakC.ogg',-5.7],['stoneBreakD.ogg',-6.3],'stoneBreakE.ogg',['stoneBreakF.ogg',-1.4]),bus:-11.29,p:[-0.85,0.85],max:4},
+  bin:{v:tk('trashBinExplodeA.ogg',['trashBinExplodeB.ogg',-3.49],['trashBinExplodeC.ogg',-8.99]),bus:-8.5,p:[-0.68,0.68],max:2},
+  can:{v:tk(['trashCanExplodeA.ogg',-1.81],'trashCanExplodeB.ogg',['trashCanExplodeC.ogg',-0.1],['trashCanExplodeD.ogg',-0.3]),bus:-13.97,p:[-0.85,0.85],max:3},
+  bags:{v:tk(['trashBagExplodeA.ogg',-2.81],['trashBagExplodeB.ogg',-2.41],['trashBagExplodeC.ogg',-1.11],'trashBagExplodeD.ogg',['trashBagExplodeE.ogg',-0.41]),bus:-13.49,p:[-1,1],max:3},
+  short:{v:tk('hvacShortA.ogg','hvacShortB.ogg','hvacShortC.ogg','hvacShortD.ogg'),bus:-1.56,p:[-0.85,0.85],max:3},
+  smash:{v:tk('smashThrough.ogg'),bus:-20.87,p:[-1.17,1.17],max:3},
+  splash:{v:tk('waterTowerSplashA.ogg','waterTowerSplashB.ogg','waterTowerSplashC.ogg','waterTowerSplashD.ogg','waterTowerSplashE.ogg','waterTowerSplashF.ogg'),bus:-16.53,p:[-0.68,0.68],max:3},
+  metal:{v:tk('waterTowerMetalA.ogg','waterTowerMetalB.ogg','waterTowerMetalC.ogg','waterTowerMetalD.ogg','waterTowerMetalE.ogg','waterTowerMetalF.ogg','waterTowerMetalG.ogg'),bus:-20.51,p:[-0.84,0.84],max:4},
+  // Not in Stick Fight's levelled banks; buses set by tools/build-sfx.py
+  // measurements (see LEVELS there) and patched in below.
+  thump:{v:tk('body-sub-thump-hollow.ogg'),bus:-14,p:[-0.5,0.5],max:2},
+  jump:{v:tk('jump-b.ogg','jump-c.ogg'),bus:-14,p:[-0.5,0.5],max:2},
+  land:{v:tk('land-b.ogg','land-c.ogg','land-d.ogg'),bus:-14,p:[-0.6,0.6],max:3},
+  rev:{v:tk('star-rev-up.ogg'),bus:-16,p:[0,0],max:1},
+  over:{v:tk('slow-mo-on.ogg'),bus:-14,p:[0,0],max:1},
+  sweet:{v:tk('star-contact-hit.ogg'),bus:-16,p:[0,0],max:2},
+};
+if(window.SMASH_SFX&&window.SMASH_SFX.buses) for(const [k,v] of Object.entries(window.SMASH_SFX.buses)) if(BANKS[k]) BANKS[k].bus=v;
+let AC=null,master=null;
+const buffers=new Map(),voices={},lastPick={};
+function unlockAudio(){
+  if(MUTED) return;
+  if(!AC){
+    try{
+      AC=new (window.AudioContext||window.webkitAudioContext)();
+      master=AC.createGain(); master.gain.value=T.volume; master.connect(AC.destination);
+      decodeAll();
+    }catch(e){ AC=null; return; }
+  }
+  if(AC.state!=='running') AC.resume();
+}
+function b64(s){ const bin=atob(s),u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return u.buffer; }
+function decodeOne(buf){ return new Promise((res,rej)=>{ try{ const p=AC.decodeAudioData(buf,res,rej); if(p&&p.then) p.then(res,rej); }catch(e){ rej(e); } }); }
+async function decodeAll(){
+  const D=window.SMASH_SFX; if(!D) return;
+  for(const [name,f] of Object.entries(D.files)){
+    for(const k of ['ogg','m4a']){
+      if(!f[k]) continue;
+      try{ buffers.set(name,await decodeOne(b64(f[k]))); break; }catch(e){}
+    }
+  }
+}
+function play(bank,{db=0,pitch=0,pan=0,delay=0}={}){
+  if(!AC||MUTED) return null;
+  const B=BANKS[bank]; if(!B) return null;
+  if((voices[bank]||0)>=B.max) return null;
+  let v=pick(B.v);
+  if(B.v.length>1) for(let k=0;k<4&&v[0]===lastPick[bank];k++) v=pick(B.v);
+  lastPick[bank]=v[0];
+  const buf=buffers.get(v[0]); if(!buf) return null;
+  const src=AC.createBufferSource(); src.buffer=buf;
+  src.playbackRate.value=Math.pow(2,(rnd(B.p[0],B.p[1])+pitch)/12);
+  const gn=AC.createGain(); gn.gain.value=Math.pow(10,(B.bus+v[1]+db+rnd(-0.35,0.35))/20);
+  src.connect(gn);
+  if(AC.createStereoPanner){ const pn=AC.createStereoPanner(); pn.pan.value=clamp(pan,-1,1)*0.5; gn.connect(pn); pn.connect(master); }
+  else gn.connect(master);
+  voices[bank]=(voices[bank]||0)+1;
+  src.onended=()=>{ voices[bank]--; };
+  src.start(AC.currentTime+delay);
+  return {src,gn};
+}
+function stopSound(h,fade=0.06){
+  if(!h||!AC) return;
+  try{ h.gn.gain.setTargetAtTime(0,AC.currentTime,fade/3); h.src.stop(AC.currentTime+fade); }catch(e){}
+}
+const panOf=x=>S?clamp(((x-S.camX)/VIEWW)*2-1,-1,1):0;
+
+/* --------------------------------------------------------- materials */
+const MAT={
+  metal:{bounce:0.32,dust:'#9aa3ad',spark:true,
+    hit:(x,pw)=>play('metal',{db:-2+pw,pan:panOf(x)}),
+    brk:(x)=>{ play('hvac',{pan:panOf(x)}); play('metal',{db:-2,pan:panOf(x)}); },
+    land:(x,v)=>play('metal',{db:-16+v*6,pitch:2,pan:panOf(x)})},
+  glass:{bounce:0.22,dust:'#d6eef7',glint:true,
+    hit:(x)=>play('glassDebris',{db:3,pan:panOf(x)}),
+    brk:(x)=>{ play('glassCrash',{pan:panOf(x)}); play('glassDebris',{delay:0.14,pan:panOf(x)}); },
+    land:(x,v)=>play('glassDebris',{db:-10+v*5,pan:panOf(x)})},
+  stone:{bounce:0.16,dust:'#c2bbad',
+    hit:(x)=>play('stone',{db:-9,pan:panOf(x)}),
+    brk:(x)=>{ play('stone',{db:1,pan:panOf(x)}); play('smash',{db:4,pan:panOf(x)}); },
+    land:(x,v)=>play('stone',{db:-20+v*6,pitch:-2,pan:panOf(x)})},
+  wood:{bounce:0.3,dust:'#b08a62',
+    hit:(x)=>play('wood',{db:-9,pan:panOf(x)}),
+    brk:(x)=>play('wood',{pan:panOf(x)}),
+    land:(x,v)=>play('wood',{db:-22+v*6,pitch:3,pan:panOf(x)})},
+  trash:{bounce:0.2,dust:'#8a9a86',
+    hit:(x)=>play('metal',{db:-6,pitch:3,pan:panOf(x)}),
+    brk:(x)=>play('can',{pan:panOf(x)}),
+    land:(x,v)=>play('metal',{db:-20+v*5,pitch:4,pan:panOf(x)})},
+  bin:{bounce:0.25,dust:'#7f8f84',spark:true,
+    hit:(x)=>play('metal',{db:0,pitch:-3,pan:panOf(x)}),
+    brk:(x)=>{ play('bin',{pan:panOf(x)}); play('metal',{db:-2,pitch:-2,pan:panOf(x)}); },
+    land:(x,v)=>play('metal',{db:-16+v*6,pitch:-1,pan:panOf(x)})},
+  bags:{bounce:0.1,dust:'#3a3f46',
+    hit:(x)=>play('bags',{db:-6,pan:panOf(x)}),
+    brk:(x)=>play('bags',{pan:panOf(x)}),
+    land:()=>{}},
+  plastic:{bounce:0.35,dust:'#f0a070',
+    hit:(x)=>play('can',{db:-8,pitch:5,pan:panOf(x)}),
+    brk:(x)=>play('can',{db:-2,pitch:5,pan:panOf(x)}),
+    land:()=>{}},
+};
+
+/* ----------------------------------------------------- city objects
+   Each def draws itself in local units (0,0 = sprite top-left, bottom on
+   the sidewalk). boxes = solid parts [x0,y0,x1,y1]: what blocks him and
+   what a fist can land on. */
+function rr(g,x,y,w,h,r){ g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); }
+function F(g,col,path){ g.beginPath(); path(); g.fillStyle=col; g.fill(); g.stroke(); }
+function GL(g,path,col='rgba(160,212,236,.5)'){ // glass: punch the frame out first so it reads see-through
+  g.save(); g.globalCompositeOperation='destination-out'; g.beginPath(); path(); g.fill(); g.restore();
+  F(g,col,path);
+  g.save(); g.beginPath(); path(); g.clip(); g.strokeStyle='rgba(255,255,255,.45)'; g.lineWidth=2;
+  g.beginPath(); g.moveTo(-50,40); g.lineTo(250,-260); g.moveTo(-30,90); g.lineTo(270,-210); g.stroke(); g.restore();
+}
+const CAR_COLORS=['#c0392b','#2e7fc1','#d4ac0d','#e8ecef','#27ae60','#8e44ad','#2c3e50'];
+const ADS=[['#2c3e9e','#f2c230','#fff','MEGA','SODA · IT FIZZES'],['#c23a3a','#ffd84a','#fff','BURGR','NOW WITH MORE'],
+  ['#161616','#ff4fa0','#fff','NITE','ENERGY · ALL NIGHT'],['#1f7a5a','#f6e27a','#fff','FRESH','GUM THAT LASTS']];
+const DEFS={
+  hydrant:{w:44,h:64,hp:3,mat:'metal',value:450,shards:14,boxes:[[2,0,42,64]],fx:['water'],
+    draw(g){
+      F(g,'#7d1b17',()=>rr(g,4,55,36,9,2)); F(g,'#d63a2f',()=>rr(g,9,18,26,40,4));
+      F(g,'#d63a2f',()=>{ g.moveTo(9,22); g.ellipse(22,22,13,13,0,Math.PI,0); g.closePath(); });
+      F(g,'#a82a22',()=>rr(g,18,1,8,9,2)); F(g,'#c13128',()=>rr(g,0,28,10,12,2)); F(g,'#c13128',()=>rr(g,34,28,10,12,2));
+      F(g,'#e8c34a',()=>g.arc(22,36,5,0,6.283)); g.fillStyle='rgba(255,255,255,.22)'; g.fillRect(12,24,4,30);
+    }},
+  parkingMeter:{w:30,h:124,hp:2,mat:'metal',value:180,shards:10,boxes:[[2,0,28,124]],
+    draw(g){
+      F(g,'#3b4450',()=>rr(g,12,40,7,82,2)); F(g,'#2b323b',()=>rr(g,8,117,15,7,2));
+      F(g,'#6f7c8a',()=>rr(g,2,4,26,38,8)); GL(g,()=>rr(g,6,11,18,13,3));
+      F(g,'#c9302c',()=>rr(g,10,27,10,4,1)); g.fillStyle='rgba(255,255,255,.2)'; g.fillRect(5,28,3,10);
+    }},
+  trashCan:{w:52,h:72,hp:1,mat:'trash',value:60,shards:12,boxes:[[2,2,50,72]],fx:['paper'],
+    draw(g){
+      F(g,'#3e6a4b',()=>{ g.moveTo(5,12); g.lineTo(47,12); g.lineTo(43,72); g.lineTo(9,72); g.closePath(); });
+      g.strokeStyle='rgba(0,0,0,.35)'; for(let x=15;x<=37;x+=7){ g.beginPath(); g.moveTo(x,16); g.lineTo(x+(x<26?1.5:-1.5),68); g.stroke(); }
+      g.strokeStyle=OUT; F(g,'#2f5239',()=>rr(g,1,5,50,9,3)); F(g,'#2f5239',()=>rr(g,20,0,12,7,2));
+    }},
+  cone:{w:34,h:46,hp:1,mat:'plastic',value:25,shards:7,boxes:[[3,4,31,46]],
+    draw(g){
+      F(g,'#f06a1d',()=>{ g.moveTo(13,2); g.lineTo(21,2); g.lineTo(29,40); g.lineTo(5,40); g.closePath(); });
+      g.fillStyle='#f4f4f4'; g.beginPath(); g.moveTo(10.6,15); g.lineTo(23.4,15); g.lineTo(25.1,23); g.lineTo(8.9,23); g.closePath(); g.fill();
+      F(g,'#c9531a',()=>rr(g,1,39,32,7,2));
+    }},
+  newsBox:{w:50,h:88,hp:2,mat:'metal',value:220,shards:14,boxes:[[1,6,49,88]],fx:['paper'],
+    draw(g){
+      F(g,'#3a3f47',()=>rr(g,6,70,6,18,1)); F(g,'#3a3f47',()=>rr(g,38,70,6,18,1));
+      F(g,'#e8b62c',()=>{ g.moveTo(2,14); g.lineTo(48,8); g.lineTo(48,72); g.lineTo(2,72); g.closePath(); });
+      GL(g,()=>rr(g,8,20,34,24,2)); g.fillStyle='#f6f1df'; g.fillRect(12,27,26,3); g.fillRect(12,33,20,2); g.fillRect(12,38,24,2);
+      F(g,'#b8891d',()=>rr(g,14,52,22,6,2));
+    }},
+  mailbox:{w:62,h:98,hp:4,mat:'metal',value:600,shards:16,boxes:[[2,0,60,98]],fx:['paper'],
+    draw(g){
+      F(g,'#1d3f78',()=>rr(g,8,68,8,30,1)); F(g,'#1d3f78',()=>rr(g,46,68,8,30,1));
+      F(g,'#2d5fb0',()=>{ g.moveTo(4,70); g.lineTo(4,24); g.ellipse(31,24,27,22,0,Math.PI,0); g.lineTo(58,70); g.closePath(); });
+      F(g,'#1d3f78',()=>rr(g,15,28,32,7,3)); g.fillStyle='rgba(255,255,255,.18)'; g.fillRect(10,30,5,36);
+      g.fillStyle='#e9eef6'; g.fillRect(20,48,22,4);
+    }},
+  lamp:{w:104,h:380,hp:3,mat:'metal',value:900,shards:18,boxes:[[14,26,32,380],[60,18,104,48]],fx:['electric','light'],
+    draw(g){
+      F(g,'#232b35',()=>rr(g,8,350,30,30,3)); F(g,'#2e3946',()=>rr(g,17,30,12,324,3));
+      g.lineWidth=10; g.beginPath(); g.moveTo(23,44); g.quadraticCurveTo(25,12,72,24); g.stroke();
+      g.lineWidth=5; g.strokeStyle='#2e3946'; g.stroke(); g.lineWidth=2.5; g.strokeStyle=OUT;
+      F(g,'#2e3946',()=>{ g.moveTo(62,22); g.lineTo(100,22); g.lineTo(104,36); g.lineTo(58,36); g.closePath(); });
+      F(g,'#ffe7a0',()=>rr(g,64,36,36,8,3));
+    }},
+  trafficLight:{w:204,h:352,hp:4,mat:'metal',value:2400,shards:22,boxes:[[8,22,28,352],[16,26,204,118]],fx:['electric'],
+    draw(g){
+      F(g,'#262e38',()=>rr(g,6,330,30,22,3)); F(g,'#39434f',()=>rr(g,11,24,14,310,3));
+      F(g,'#39434f',()=>rr(g,18,30,186,9,3)); F(g,'#39434f',()=>rr(g,161,38,4,12,1));
+      F(g,'#d9a82a',()=>rr(g,148,48,30,68,5));
+      [['#ff4b3a',60],['#5b4a1e',81],['#1f4a2a',102]].forEach(([c,y])=>F(g,c,()=>g.arc(163,y,7.5,0,6.283)));
+    }},
+  stopSign:{w:60,h:178,hp:1,mat:'metal',value:150,shards:10,boxes:[[24,0,36,178],[0,0,60,60]],
+    draw(g){
+      F(g,'#7d8792',()=>rr(g,26,50,8,128,2));
+      const oct=r=>{ g.beginPath(); for(let i=0;i<8;i++){ const a=Math.PI/8+i*Math.PI/4; g.lineTo(30+Math.cos(a)*r,30+Math.sin(a)*r); } g.closePath(); };
+      oct(29); g.fillStyle='#f2f2f2'; g.fill(); g.stroke(); oct(25); g.fillStyle='#d3302a'; g.fill();
+      g.fillStyle='#fff'; g.font='bold 13px Arial'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('STOP',30,31);
+    }},
+  bench:{w:124,h:60,hp:2,mat:'wood',value:300,shards:16,boxes:[[0,0,124,60]],
+    draw(g){
+      F(g,'#2a2f36',()=>rr(g,10,30,7,30,1)); F(g,'#2a2f36',()=>rr(g,107,30,7,30,1));
+      F(g,'#2a2f36',()=>rr(g,14,4,5,28,1)); F(g,'#2a2f36',()=>rr(g,105,4,5,28,1));
+      for(const y of [2,13]) F(g,'#a8723f',()=>rr(g,6,y,112,8,2));
+      F(g,'#b97f47',()=>rr(g,0,28,124,9,2));
+    }},
+  busStop:{w:180,h:204,hp:4,mat:'glass',value:3500,shards:34,boxes:[[0,0,180,204]],
+    draw(g){
+      F(g,'#ff7a3d',()=>rr(g,128,30,34,118,3)); g.fillStyle='#fff3c4'; g.fillRect(134,40,22,44);
+      g.fillStyle='#2a2a2a'; g.font='bold 9px Arial'; g.textAlign='center'; g.fillText('NITE',145,100);
+      GL(g,()=>rr(g,13,22,114,150,2));
+      F(g,'#38414c',()=>rr(g,4,10,9,194,2)); F(g,'#38414c',()=>rr(g,167,10,9,194,2));
+      F(g,'#2a313a',()=>rr(g,0,0,180,14,3)); F(g,'#38414c',()=>rr(g,26,148,96,8,2));
+      F(g,'#38414c',()=>rr(g,12,172,155,5,1));
+    }},
+  car:{w:240,h:96,hp:6,mat:'metal',value:18000,shards:36,boxes:[[2,44,238,96],[50,12,198,46]],sound:'car',
+    draw(g,o){
+      const c=o.color;
+      F(g,c,()=>{ g.moveTo(52,46); g.lineTo(80,14); g.lineTo(168,14); g.lineTo(200,46); g.closePath(); });
+      GL(g,()=>{ g.moveTo(63,44); g.lineTo(85,20); g.lineTo(120,20); g.lineTo(120,44); g.closePath(); });
+      GL(g,()=>{ g.moveTo(127,44); g.lineTo(127,20); g.lineTo(164,20); g.lineTo(187,44); g.closePath(); });
+      F(g,c,()=>rr(g,4,42,232,36,11));
+      g.fillStyle='rgba(0,0,0,.2)'; g.fillRect(9,64,222,11);
+      g.strokeStyle='rgba(0,0,0,.4)'; g.beginPath(); g.moveTo(124,46); g.lineTo(124,74); g.moveTo(140,54); g.lineTo(150,54); g.stroke(); g.strokeStyle=OUT;
+      F(g,'#ffe38a',()=>rr(g,223,50,13,8,2)); F(g,'#e0412f',()=>rr(g,4,50,8,9,2));
+      for(const x of [56,184]){ F(g,'#14171c',()=>g.arc(x,78,17,0,6.283)); F(g,'#8c96a3',()=>g.arc(x,78,7,0,6.283)); }
+    }},
+  phoneBooth:{w:74,h:206,hp:4,mat:'glass',value:1600,shards:26,boxes:[[0,0,74,206]],
+    draw(g){
+      F(g,'#1f6f73',()=>rr(g,0,0,74,206,4));
+      F(g,'#2b2f36',()=>rr(g,26,74,22,30,3));
+      GL(g,()=>rr(g,9,28,56,150,2),'rgba(170,220,235,.42)');
+      F(g,'#2b2f36',()=>rr(g,30,78,14,20,2));
+      F(g,'#f3f0d8',()=>rr(g,8,7,58,14,2)); g.fillStyle='#1f6f73'; g.font='bold 10px Arial'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('PHONE',37,14.5);
+      F(g,'#1f6f73',()=>rr(g,0,184,74,22,3));
+    }},
+  barrier:{w:124,h:74,hp:6,mat:'stone',value:900,shards:18,boxes:[[0,0,124,74]],
+    draw(g){
+      const shape=()=>{ g.moveTo(0,74); g.lineTo(6,52); g.lineTo(26,40); g.lineTo(30,2); g.lineTo(94,2); g.lineTo(98,40); g.lineTo(118,52); g.lineTo(124,74); g.closePath(); };
+      g.beginPath(); shape(); g.fillStyle='#a7a297'; g.fill();
+      g.save(); g.beginPath(); shape(); g.clip(); g.fillStyle='#d8432f';
+      for(let x=-20;x<140;x+=28){ g.beginPath(); g.moveTo(x,2); g.lineTo(x+14,2); g.lineTo(x+2,22); g.lineTo(x-12,22); g.closePath(); g.fill(); }
+      g.fillStyle='rgba(0,0,0,.13)'; g.fillRect(0,52,124,22); g.restore();
+      g.beginPath(); shape(); g.stroke();
+    }},
+  planter:{w:100,h:176,hp:3,mat:'stone',value:700,shards:20,boxes:[[0,112,100,176],[22,0,78,112]],fx:['leaves'],
+    draw(g){
+      F(g,'#6b4a2e',()=>rr(g,46,40,9,80,2));
+      const blobs=[[50,36,28],[29,48,20],[72,46,22],[50,18,18],[35,25,16],[66,26,16]];
+      g.lineWidth=5; for(const [x,y,r] of blobs){ g.beginPath(); g.arc(x,y,r,0,6.283); g.stroke(); }
+      g.lineWidth=2.5; g.fillStyle='#3f8f4a'; for(const [x,y,r] of blobs){ g.beginPath(); g.arc(x,y,r,0,6.283); g.fill(); }
+      g.fillStyle='rgba(255,255,255,.12)'; g.beginPath(); g.arc(44,26,10,0,6.283); g.fill();
+      F(g,'#9d978b',()=>rr(g,0,112,100,64,4)); F(g,'#8a8478',()=>rr(g,0,112,100,10,3));
+    }},
+  billboard:{w:236,h:430,hp:6,mat:'wood',value:9000,shards:32,boxes:[[38,140,58,430],[178,140,198,430],[0,0,236,140]],fx:['electric'],
+    draw(g,o){
+      F(g,'#3a3430',()=>rr(g,40,136,16,294,2)); F(g,'#3a3430',()=>rr(g,180,136,16,294,2)); F(g,'#2b2622',()=>rr(g,30,120,176,7,1));
+      F(g,'#f4f1e8',()=>rr(g,0,4,236,132,3));
+      const ad=o.ad; g.fillStyle=ad[0]; g.fillRect(6,10,224,120);
+      g.fillStyle=ad[1]; g.beginPath(); g.arc(186,70,44,0,6.283); g.fill();
+      g.fillStyle=ad[2]; g.font='900 36px "Arial Black", Arial'; g.textAlign='left'; g.textBaseline='alphabetic'; g.fillText(ad[3],16,64);
+      g.font='bold 14px Arial'; g.fillText(ad[4],18,92);
+      for(let x=20;x<230;x+=30) F(g,'#ffe9a8',()=>g.arc(x,3,3.5,0,6.283));
+    }},
+  powerPole:{w:124,h:450,hp:4,mat:'wood',value:4200,shards:24,boxes:[[52,0,72,450],[0,32,124,52],[68,84,100,140]],fx:['electric'],
+    draw(g){
+      F(g,'#6e4b2d',()=>rr(g,53,0,16,450,3));
+      g.strokeStyle='rgba(0,0,0,.25)'; for(let y=20;y<440;y+=37){ g.beginPath(); g.moveTo(56,y); g.lineTo(66,y+6); g.stroke(); }
+      g.strokeStyle=OUT; F(g,'#5b3d24',()=>rr(g,0,38,124,10,2));
+      for(const x of [8,30,94,116]) F(g,'#7fb8c8',()=>rr(g,x-3,26,7,12,2));
+      F(g,'#7b8591',()=>rr(g,70,88,28,48,6)); F(g,'#5d6670',()=>rr(g,72,84,24,7,2));
+    }},
+  dumpster:{w:164,h:98,hp:5,mat:'bin',value:2200,shards:22,boxes:[[0,0,164,98]],fx:['paper'],
+    draw(g){
+      F(g,'#2f6440',()=>{ g.moveTo(4,14); g.lineTo(160,14); g.lineTo(154,88); g.lineTo(10,88); g.closePath(); });
+      g.strokeStyle='rgba(0,0,0,.3)'; for(let x=30;x<150;x+=26){ g.beginPath(); g.moveTo(x,18); g.lineTo(x,84); g.stroke(); }
+      g.strokeStyle=OUT; F(g,'#24503a',()=>{ g.moveTo(0,14); g.lineTo(10,2); g.lineTo(158,2); g.lineTo(164,14); g.closePath(); });
+      for(const x of [24,140]) F(g,'#15181d',()=>g.arc(x,91,7,0,6.283));
+      g.fillStyle='#e6e1cf'; g.fillRect(60,40,44,12);
+    }},
+  trashBags:{w:70,h:48,hp:1,mat:'bags',value:15,shards:10,boxes:[[0,8,70,48]],fx:['paper'],
+    draw(g){
+      for(const [x,y,rx,ry] of [[20,33,19,15],[50,34,19,14],[36,21,16,14]]) F(g,'#1c1f24',()=>g.ellipse(x,y,rx,ry,0,0,6.283));
+      g.fillStyle='rgba(255,255,255,.16)'; g.beginPath(); g.ellipse(31,15,6,3,-0.5,0,6.283); g.fill();
+    }},
+};
+// [type, weight, first world x it can appear at]
+// (Cones and trash bags are out: short enough to vanish in the rubble and stop him unseen.)
+const SPAWN=[['hydrant',10,0],['parkingMeter',8,0],['trashCan',10,0],['newsBox',8,0],['bench',7,0],
+  ['stopSign',6,0],['lamp',11,0],['mailbox',6,600],['busStop',4,2500],['phoneBooth',4,2000],
+  ['planter',5,1200],['barrier',4,3500],['trafficLight',5,2000],['car',5,4000],['dumpster',4,3000],
+  ['billboard',3,6000],['powerPole',4,3000]];
+
+function makeSprite(def,o){
+  const c=document.createElement('canvas');
+  c.width=Math.ceil((def.w+PAD*2)*SPR); c.height=Math.ceil((def.h+PAD*2)*SPR);
+  const g=c.getContext('2d');
+  g.setTransform(SPR,0,0,SPR,PAD*SPR,PAD*SPR);
+  g.lineJoin='round'; g.lineCap='round'; g.lineWidth=2.5; g.strokeStyle=OUT;
+  def.draw(g,o);
+  return c;
+}
+function spawnObj(type,x){
+  const def=DEFS[type];
+  const o={type,def,x,y:GROUND-def.h,w:def.w,h:def.h,hp:def.hp,flash:0,wob:0,dead:false,id:++objSeq,
+    color:pick(CAR_COLORS),ad:pick(ADS),white:null,whiteDirty:true};
+  o.spr=makeSprite(def,o);
+  o.wb=def.boxes.map(b=>({x0:x+b[0],y0:o.y+b[1],x1:x+b[2],y1:o.y+b[3]}));
+  S.objs.push(o);
+  return o;
+}
+let objSeq=0;
+/* ------------------------------------------------------- upgrades
+   Luke's five, earned by punching open POWER CRATES in the street - no
+   pause, no menu (in Neon Velocity he cut the pick-a-card pause: "it kills
+   the flow-state"). Each crate shows what it holds; break it and it's yours
+   for this run, with a callout in felt units. */
+const UPGRADES={
+  jabPower:{name:'JAB POWER',short:'POWER',max:6,col:'#ff6b4a',felt:l=>'jabs hit '+(1+0.6*l).toFixed(1)+'x as hard'},
+  jabSpeed:{name:'JAB SPEED',short:'SPEED',max:5,col:'#ffb13b',felt:l=>'jabs '+Math.round(18*l)+'% faster'},
+  cooldown:{name:'LAUNCH RECHARGE',short:'RECHARGE',max:5,col:'#4ad0ff',felt:l=>'launch every '+launchCooldownAt(l).toFixed(1)+' s'},
+  slamPower:{name:'SLAM POWER',short:'SLAM',max:5,col:'#c06bff',felt:l=>'slams '+Math.round(35*l)+'% harder'},
+  airTime:{name:'AIR TIME',short:'AIR',max:5,col:'#6bff9a',felt:l=>'launch '+Math.round((Math.pow(1+0.08*l,2)-1)*100)+'% higher'},
+};
+const lvl=k=>(S&&S.up&&S.up[k])||0;
+const launchCooldownAt=l=>T.launchCooldown*[1,0.8,0.63,0.47,0.33,0.23][Math.min(5,l)];
+const launchCooldown=()=>launchCooldownAt(lvl('cooldown'));
+const jabDmg=()=>T.jabDmg*(1+0.6*lvl('jabPower'));
+const jabRateMult=()=>1+0.18*lvl('jabSpeed');
+const slamMult=()=>1+0.35*lvl('slamPower');
+const launchSpeed=()=>T.launchV*(1+0.08*lvl('airTime'));
+// a charge always beats a jab, however strong the jab has grown
+// (and a full charge stays well ahead of a quick one as the jab grows)
+const heavyDmg=c=>Math.max(lerp(T.heavyDmgMin,T.heavyDmgMax,c),jabDmg()*(2+2*c)+1);
+const perfectDmg=()=>heavyDmg(1)*T.perfectMult;
+DEFS.crate={w:72,h:80,hp:2,mat:'wood',value:500,shards:16,boxes:[[0,0,72,80]],crate:true,
+  draw(g,o){
+    const u=UPGRADES[o.upg];
+    F(g,'#d9a441',()=>rr(g,0,0,72,80,4));
+    g.strokeStyle='#8a5a1c'; g.lineWidth=3; g.beginPath(); g.moveTo(6,6); g.lineTo(66,74); g.moveTo(66,6); g.lineTo(6,74); g.stroke();
+    g.strokeStyle=OUT; g.lineWidth=2.5;
+    F(g,'#ffe27a',()=>rr(g,7,24,58,32,5));
+    g.fillStyle='#14111c'; g.textAlign='center'; g.textBaseline='middle';
+    g.font='900 12px system-ui,Arial'; g.fillText('UPGRADE',36,35);
+    g.font='900 10px system-ui,Arial'; g.fillText('PICK 1 OF 3',36,47);
+    // up arrow
+    F(g,'#fff6d8',()=>{ g.moveTo(36,6); g.lineTo(46,18); g.lineTo(40,18); g.lineTo(40,22); g.lineTo(32,22); g.lineTo(32,18); g.lineTo(26,18); g.closePath(); });
+  }};
+function spawnCrate(x){
+  const open=Object.keys(UPGRADES).filter(k=>lvl(k)<UPGRADES[k].max);
+  if(!open.length){ return spawnObj('mailbox',x); }
+  const o={upg:pick(open)};
+  // spawnObj draws the sprite, so the crate needs its upgrade before that
+  const def=DEFS.crate;
+  const obj={type:'crate',def,x,y:GROUND-def.h,w:def.w,h:def.h,hp:def.hp,flash:0,wob:0,dead:false,id:++objSeq,upg:o.upg,white:null,whiteDirty:true};
+  obj.spr=makeSprite(def,obj);
+  obj.wb=def.boxes.map(b=>({x0:x+b[0],y0:obj.y+b[1],x1:x+b[2],y1:obj.y+b[3]}));
+  S.objs.push(obj);
+  return obj;
+}
+function grantUpgrade(k){
+  const u=UPGRADES[k]; if(!u||lvl(k)>=u.max) return;
+  S.up[k]=lvl(k)+1;
+  callout(u.name+'  '+S.up[k],u.felt(S.up[k]),u.col);
+  play('heavyHit',{db:-4,pitch:4}); play('rev',{db:-10,pitch:7});
+}
+// The pick: three different upgrades, the game stopped until one is chosen.
+// (Taps are ignored for the first half second, so a jab mash into the crate
+// can't choose by accident.)
+function openUpgradePick(){
+  const open=Object.keys(UPGRADES).filter(k=>lvl(k)<UPGRADES[k].max);
+  if(!open.length){ addMoney(5000); callout('MAXED OUT','+$5,000','#ffd25a'); return; }
+  const picks=[]; while(picks.length<3&&open.length) picks.push(open.splice((Math.random()*open.length)|0,1)[0]);
+  const box=document.getElementById('upCards'); box.textContent='';
+  picks.forEach((k,i)=>{
+    const u=UPGRADES[k],l=lvl(k),b=document.createElement('button'); b.type='button'; b.className='upcard'; b.style.setProperty('--c',u.col);
+    b.innerHTML=`<span class="key">${i+1}</span><b>${u.name}</b><span class="lv">LV ${l} → ${l+1}</span><span class="felt">${u.felt(l+1)}</span>`;
+    b.addEventListener('click',()=>chooseUpgrade(k)); box.appendChild(b);
+  });
+  const panel=document.getElementById('upPick'); panel.hidden=false; panel.classList.add('locked');
+  S.pickOptions=picks; pickOpen=true; paused=true;
+  touches.clear(); const p=S.player; if(p.charging){ p.charging=false; stopSound(p.chargeSnd); p.chargeSnd=null; }
+  setTimeout(()=>panel.classList.remove('locked'),450);
+  play('sweet',{db:-2});
+}
+function chooseUpgrade(k){
+  if(!pickOpen) return;
+  document.getElementById('upPick').hidden=true; pickOpen=false; S.pickOptions=null;
+  grantUpgrade(k);
+  if(movesPanel.hidden){ paused=false; last=now(); }
+}
+let pickOpen=false;
+function callout(text,sub,col='#ffd25a'){ S.callouts.push({text,sub,col,t:0,life:1.8}); if(S.callouts.length>3) S.callouts.shift(); }
+function popText(text,x,y,col='#fff'){ S.pops.push({text,x,y,col,t:0,life:0.9}); }
+
+function spawnAhead(){
+  while(S.nextSpawn<S.camX+VIEWW+400){
+    const x=S.nextSpawn;
+    if(x>=S.nextCrate){ // a power crate: punch it open for an upgrade
+      const o=spawnCrate(x); S.nextCrate=x+rnd(T.crateGap[0],T.crateGap[1])*40;
+      S.nextSpawn=x+o.w+rnd(150,300); continue;
+    }
+    const pool=SPAWN.filter(s=>s[2]<=x);
+    let tot=pool.reduce((a,s)=>a+s[1],0),r=Math.random()*tot,type=pool[0][0];
+    for(const s of pool){ r-=s[1]; if(r<=0){ type=s[0]; break; } }
+    const o=spawnObj(type,x);
+    const tight=clamp(1-x/60000,0.55,1);
+    S.nextSpawn=x+o.w+(Math.random()<0.18?rnd(14,40):rnd(150,380)*tight);
+  }
+}
+
+/* --------------------------------------------------------- fracture
+   An object breaks along what was actually drawn: Voronoi cells (dense
+   round the fist, coarse far away) are cut out of its sprite, so every
+   piece carries its own paint, cracks and outline. Each piece keeps a
+   convex hull of its opaque pixels for the ground and fists. */
+function sampler(src,rx=0,ry=0,rw=src.width,rh=src.height){
+  rx=Math.max(0,rx|0); ry=Math.max(0,ry|0);
+  rw=Math.max(1,Math.min(src.width-rx,rw|0)); rh=Math.max(1,Math.min(src.height-ry,rh|0));
+  const d=src.getContext('2d').getImageData(rx,ry,rw,rh).data;
+  return {d,at(x,y){ const px=((x*SPR)|0)-rx,py=((y*SPR)|0)-ry; return (px<0||py<0||px>=rw||py>=rh)?-1:(py*rw+px)*4; }};
+}
+function inPoly(P,x,y){
+  let c=false;
+  for(let i=0,j=P.length-1;i<P.length;j=i++){
+    const a=P[i],b=P[j];
+    if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0]) c=!c;
+  }
+  return c;
+}
+function hull(pts){
+  pts.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+  const lo=[],up=[];
+  for(const p of pts){ while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0) lo.pop(); lo.push(p); }
+  for(let i=pts.length-1;i>=0;i--){ const p=pts[i]; while(up.length>=2&&cr(up[up.length-2],up[up.length-1],p)<=0) up.pop(); up.push(p); }
+  up.pop(); lo.pop(); return lo.concat(up);
+}
+function clipHalf(poly,a,b){ // keep the side of the bisector nearer a
+  const nx=b[0]-a[0],ny=b[1]-a[1],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
+  const side=p=>(p[0]-mx)*nx+(p[1]-my)*ny;
+  const out=[];
+  for(let i=0;i<poly.length;i++){
+    const p=poly[i],q=poly[(i+1)%poly.length],sp=side(p),sq=side(q);
+    if(sp<=0) out.push(p);
+    if((sp<=0)!==(sq<=0)){ const t=sp/(sp-sq); out.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t]); }
+  }
+  return out;
+}
+function makePiece(src,smp,poly,step){
+  let bx0=1e9,by0=1e9,bx1=-1e9,by1=-1e9;
+  for(const [x,y] of poly){ if(x<bx0)bx0=x; if(y<by0)by0=y; if(x>bx1)bx1=x; if(y>by1)by1=y; }
+  if(bx1-bx0<0.5||by1-by0<0.5) return null;
+  const pts=[]; let sa=0;
+  for(let y=by0+step*0.5;y<by1;y+=step) for(let x=bx0+step*0.5;x<bx1;x+=step){
+    if(!inPoly(poly,x,y)) continue;
+    const i=smp.at(x,y); if(i<0) continue;
+    const a=smp.d[i+3]; if(a<50) continue;
+    sa+=a; pts.push([x,y]);
+  }
+  return pieceFrom(src,poly,pts,sa,step);
+}
+// pts = the opaque sample points inside poly (sa = their summed alpha)
+function pieceFrom(src,poly,pts,sa,step){
+  const n=pts.length;
+  if(n<2) return null;
+  let bx0=1e9,by0=1e9,bx1=-1e9,by1=-1e9,sx=0,sy=0;
+  for(const [x,y] of poly){ if(x<bx0)bx0=x; if(y<by0)by0=y; if(x>bx1)bx1=x; if(y>by1)by1=y; }
+  for(const [x,y] of pts){ sx+=x; sy+=y; }
+  const cx=sx/n,cy=sy/n;
+  let H=pts.length>=3?hull(pts):pts.slice();
+  if(H.length>12){ const k=H.length/12,R=[]; for(let i=0;i<12;i++) R.push(H[Math.floor(i*k)]); H=R; }
+  let r=0;
+  H=H.map(([x,y])=>{ let dx=x-cx,dy=y-cy; const d=Math.hypot(dx,dy)||1; dx+=dx/d*step*0.5; dy+=dy/d*step*0.5; r=Math.max(r,Math.hypot(dx,dy)); return [dx,dy]; });
+  const pw=Math.ceil((bx1-bx0)*SPR)+2,ph=Math.ceil((by1-by0)*SPR)+2;
+  const c=document.createElement('canvas'); c.width=pw; c.height=ph;
+  const g=c.getContext('2d');
+  g.setTransform(SPR,0,0,SPR,-bx0*SPR+1,-by0*SPR+1);
+  g.beginPath(); poly.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y)); g.closePath();
+  g.save(); g.clip(); g.drawImage(src,0,0,src.width/SPR,src.height/SPR);
+  // Fresh-break edge: a pale line along the cut, only where there is material.
+  g.globalCompositeOperation='source-atop'; g.strokeStyle='rgba(255,255,255,.32)'; g.lineWidth=1.5; g.stroke(); g.restore();
+  return {cv:c,ox:cx-bx0+1/SPR,oy:cy-by0+1/SPR,w:pw/SPR,h:ph/SPR,cx,cy,hull:H,r:Math.max(r,2),
+    mass:Math.max(4,n*step*step),glassy:sa/n<215};
+}
+// Breaks a sprite (sw x sh units) round a local impact point into ~n pieces.
+function shatter(src,sw,sh,ix,iy,n,radius){
+  const smp=sampler(src);
+  const opaque=(x,y)=>{ const i=smp.at(x,y); return i>=0&&smp.d[i+3]>60; };
+  const seeds=[]; let tries=0;
+  while(seeds.length<n&&tries<n*60){
+    tries++;
+    let x,y;
+    if(seeds.length<n*0.55){ const a=Math.random()*6.283,d=Math.pow(Math.random(),1.5)*radius; x=ix+Math.cos(a)*d; y=iy+Math.sin(a)*d; }
+    else{ x=Math.random()*sw; y=Math.random()*sh; }
+    if(x<0||y<0||x>=sw||y>=sh||!opaque(x,y)) continue;
+    seeds.push([x,y]);
+  }
+  if(seeds.length<2) seeds.push([sw*0.25,sh*0.5],[sw*0.75,sh*0.5]);
+  const step=sw*sh>20000?3:2;
+  // Voronoi by nearest seed: each opaque sample goes straight to its cell,
+  // no point-in-polygon tests. The polygons are only for cutting the art.
+  const N=seeds.length,buckets=seeds.map(()=>[]),alpha=new Float64Array(N);
+  for(let y=step*0.5;y<sh;y+=step) for(let x=step*0.5;x<sw;x+=step){
+    const i=smp.at(x,y); if(i<0) continue;
+    const a=smp.d[i+3]; if(a<50) continue;
+    let best=0,bd=1e18;
+    for(let k=0;k<N;k++){ const dx=x-seeds[k][0],dy=y-seeds[k][1],d=dx*dx+dy*dy; if(d<bd){ bd=d; best=k; } }
+    buckets[best].push([x,y]); alpha[best]+=a;
+  }
+  const out=[];
+  for(let i=0;i<N;i++){
+    if(buckets[i].length<2) continue;
+    let poly=[[0,0],[sw,0],[sw,sh],[0,sh]];
+    for(let j=0;j<N&&poly.length>=3;j++) if(j!==i) poly=clipHalf(poly,seeds[i],seeds[j]);
+    if(poly.length<3) continue;
+    const pc=pieceFrom(src,poly,buckets[i],alpha[i],step);
+    if(pc) out.push(pc);
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------ pieces */
+const MAX_PIECES=700;
+let pieceSerial=0;
+function addPiece(pc,wx,wy,ang,mat,gen,vx,vy,wv){
+  const p={cv:pc.cv,ox:pc.ox,oy:pc.oy,w:pc.w,h:pc.h,hull:pc.hull,r:pc.r,mass:pc.mass,
+    sn:++pieceSerial,mat:pc.glassy?'glass':mat,x:wx,y:wy,a:ang,vx,vy,wv,gen,sleep:false,restT:0,kickT:0,hitIds:null,age:0,landT:0};
+  S.pieces.push(p);
+  return p;
+}
+// Scatter fresh pieces away from an impact. power ~1 jab, ~3.6 full heavy.
+function launchPieces(parts,place,ang,mat,gen,ix,iy,dirx,diry,power,base=[0,0]){
+  for(const pc of parts){
+    const [wx,wy]=place(pc.cx,pc.cy);
+    const dx=wx-ix,dy=wy-iy,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d;
+    const near=1/(1+d/55);
+    const heavy=1/Math.sqrt(1+pc.mass/500);
+    const blast=power*(170+560*near)*(0.55+0.45*heavy);
+    const vx=base[0]+dirx*blast*rnd(0.6,1.15)+ux*power*rnd(50,240)*near+rnd(-50,50);
+    const vy=base[1]+diry*blast*rnd(0.6,1.15)+uy*power*rnd(50,240)*near-power*rnd(40,240)*near*heavy-rnd(0,90);
+    // pieces above the hit (the top of a pole) tip over the way the punch went
+    const wv=rnd(-1,1)*(3+15*near)*Math.min(power,2.6)*heavy+(dy<-20?dirx*(1.2+power*0.4)*(1-near):0);
+    addPiece(pc,wx,wy,ang,mat,gen,vx,vy,wv);
+  }
+  trimPieces();
+}
+function trimPieces(){
+  if(S.pieces.length<=MAX_PIECES) return;
+  // drop the oldest resting pieces first, then the smallest
+  S.pieces.sort((a,b)=>(b.sleep-a.sleep)||(b.age-a.age));
+  S.pieces.splice(0,S.pieces.length-MAX_PIECES);
+}
+function fracturePiece(p,ix,iy,power,dirx,diry){
+  const c=Math.cos(-p.a),s=Math.sin(-p.a);
+  const lx=(ix-p.x)*c-(iy-p.y)*s+p.ox,ly=(ix-p.x)*s+(iy-p.y)*c+p.oy;
+  const n=clamp(Math.round(Math.sqrt(p.mass)/7),3,9);
+  const parts=shatter(p.cv,p.cv.width/SPR,p.cv.height/SPR,lx,ly,n,Math.max(p.w,p.h)*0.5);
+  if(parts.length<2) return false;
+  const ca=Math.cos(p.a),sa=Math.sin(p.a);
+  const place=(x,y)=>{ const dx=x-p.ox,dy=y-p.oy; return [p.x+dx*ca-dy*sa,p.y+dx*sa+dy*ca]; };
+  p.dead=true;
+  launchPieces(parts,place,p.a,p.mat,p.gen+1,ix,iy,dirx,diry,power,[p.vx*0.6,p.vy*0.4]);
+  return true;
+}
+let landSoundAt=0;
+function updatePieces(dt){
+  for(const p of S.pieces){
+    if(p.dead) continue;
+    p.age+=dt; if(p.kickT>0) p.kickT-=dt;
+    if(p.sleep) continue;
+    p.vy+=G*dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.a+=p.wv*dt;
+    const c=Math.cos(p.a),s=Math.sin(p.a);
+    let low=-1e9,lx=0;
+    for(const v of p.hull){ const ry=v[0]*s+v[1]*c; if(ry>low){ low=ry; lx=v[0]*c-v[1]*s; } }
+    const pen=p.y+low-GROUND;
+    if(pen>0){
+      p.y-=pen;
+      if(p.vy>0){
+        const imp=p.vy;
+        if(imp>260) pieceLanded(p,imp);
+        if(p.dead) continue;
+        p.vy=imp>140?-imp*MAT[p.mat].bounce:0;
+        p.vx*=0.86;
+      }
+      const f=1500*dt; p.vx=Math.abs(p.vx)<=f?0:p.vx-Math.sign(p.vx)*f;
+      // gravity tips it over its contact corner, then the ground damps the spin
+      p.wv+=2*G*(-lx)/(p.r*p.r+30)*dt;
+      p.wv*=Math.pow(0.04,dt);
+      if(Math.abs(p.vy)<25&&Math.abs(p.vx)<12&&Math.abs(p.wv)<0.5){ p.restT+=dt; if(p.restT>0.3){ p.sleep=true; p.vx=p.vy=p.wv=0; } }
+      else p.restT=0;
+    } else p.wv*=Math.pow(0.8,dt);
+    // fast heavy pieces wreck whatever they fly into: chain reactions
+    const sp=Math.hypot(p.vx,p.vy);
+    if(sp>420&&p.mass>45){
+      for(const o of S.objs){
+        if(o.dead||o.x>p.x+p.r||o.x+o.w<p.x-p.r) continue;
+        if(p.hitIds&&p.hitIds.has(o.id)) continue;
+        for(const b of o.wb){
+          if(p.x+p.r*0.5<b.x0||p.x-p.r*0.5>b.x1||p.y+p.r*0.5<b.y0||p.y-p.r*0.5>b.y1) continue;
+          const dmg=Math.floor(p.mass*sp/110000);
+          (p.hitIds||(p.hitIds=new Set())).add(o.id);
+          if(dmg>=1){
+            damage(o,dmg,clamp(p.x,b.x0,b.x1),clamp(p.y,b.y0,b.y1),p.vx/sp,p.vy/sp,Math.min(3,sp/650),'debris');
+            p.vx*=-0.3; p.vy*=0.5;
+          }
+          break;
+        }
+      }
+    }
+  }
+}
+function pieceLanded(p,imp){
+  // big chunks burst when they hit the street hard
+  if(imp>720&&p.mass>420&&p.gen<2&&p.mat!=='bags'){
+    if(fracturePiece(p,p.x,p.y+p.r*0.6,imp/1100,p.vx>0?0.3:-0.3,-0.4)){
+      burst('dust',p.x,GROUND-4,6,{col:MAT[p.mat].dust,size:Math.sqrt(p.mass)*0.6});
+      if(S.t-landSoundAt>0.05){ landSoundAt=S.t; MAT[p.mat].brk(p.x); }
+      return;
+    }
+  }
+  if(p.mass>120&&imp>380) burst('dust',p.x,GROUND-3,2,{col:MAT[p.mat].dust,size:Math.sqrt(p.mass)*0.45});
+  if(p.mat==='glass'&&imp>400) burst('glint',p.x,GROUND-4,2);
+  if(S.t-landSoundAt>0.045&&p.mass>60){ landSoundAt=S.t; MAT[p.mat].land(p.x,clamp(imp/1200,0,1)*Math.min(1,p.mass/400)); }
+}
+
+/* --------------------------------------------------------- particles */
+const MAX_PARTS=1400;
+function burst(kind,x,y,n,o={}){
+  for(let i=0;i<n&&S.parts.length<MAX_PARTS;i++){
+    const p={kind,x,y,vx:0,vy:0,life:0,max:1,size:o.size||4,col:o.col||'#fff',a:Math.random()*6.28,wv:rnd(-8,8),g:0,drag:0};
+    const ang=(o.ang!==undefined?o.ang:Math.random()*6.283)+(o.spread!==undefined?rnd(-o.spread,o.spread):0);
+    const sp=o.speed!==undefined?rnd(o.speed*0.4,o.speed):100;
+    switch(kind){
+      case 'spark': p.vx=Math.cos(ang)*sp; p.vy=Math.sin(ang)*sp; p.max=rnd(0.18,0.45); p.g=1400; p.col=Math.random()<0.5?'#ffe27a':'#fff6d0'; break;
+      case 'dust': p.vx=rnd(-90,90)+(o.vx||0); p.vy=rnd(-80,-10); p.max=rnd(0.5,1.0); p.g=-40; p.drag=2.5; p.size=(o.size||10)*rnd(0.6,1.3); break;
+      case 'drop': p.vx=Math.cos(ang)*sp; p.vy=Math.sin(ang)*sp; p.max=rnd(0.5,1.1); p.g=G*0.75; p.col='#9fdcff'; break;
+      case 'glint': p.vx=rnd(-60,60); p.vy=rnd(-160,-20); p.max=rnd(0.3,0.6); p.g=900; break;
+      case 'leaf': p.vx=rnd(-260,260)+(o.vx||0); p.vy=rnd(-520,-80); p.max=rnd(1.2,2.4); p.g=380; p.drag=1.6; p.col=pick(['#3f8f4a','#57a85c','#2f7a3c','#7cbf5e']); break;
+      case 'paper': p.vx=rnd(-300,300)+(o.vx||0); p.vy=rnd(-560,-100); p.max=rnd(1.2,2.2); p.g=420; p.drag=1.8; p.col=pick(['#f2efe6','#e6e0cc','#d8e4ef','#f0d9a8']); break;
+      case 'ring': p.max=o.life||0.22; p.size=o.size||80; p.col=o.col||'rgba(255,255,255,'; break;
+      case 'flash': p.max=o.life||0.07; p.size=o.size||40; break;
+    }
+    S.parts.push(p);
+  }
+}
+function updateParts(dt){
+  for(const p of S.parts){
+    p.life+=dt;
+    if(p.drag) { const k=Math.exp(-p.drag*dt); p.vx*=k; p.vy*=k; }
+    p.vy+=p.g*dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.a+=p.wv*dt;
+    if((p.kind==='drop'||p.kind==='spark'||p.kind==='glint')&&p.y>GROUND+6) p.life=p.max;
+    if((p.kind==='leaf'||p.kind==='paper')&&p.y>GROUND-2){ p.y=GROUND-2; p.vy=0; p.vx*=0.8; p.wv*=0.8; }
+  }
+  S.parts=S.parts.filter(p=>p.life<p.max&&p.x>S.camX-200);
+}
+
+/* --------------------------------------------------------- damage */
+function addMoney(v){
+  S.money+=v*comboMult();
+}
+function comboMult(){ return 1+Math.floor(S.combo/4)*0.5; }
+function hitstop(t){ S.freeze=Math.max(S.freeze,t); }
+function shake(a){ S.shake=Math.max(S.shake,a); }
+
+function chip(o,ix,iy,power){
+  // bite a chunk out where the fist landed; the chunk flies, the hole stays
+  const lx=ix-o.x+PAD,ly=iy-o.y+PAD;
+  const r=rnd(5,9)*Math.sqrt(power),n=6,poly=[];
+  const a0=Math.random()*6.283;
+  for(let i=0;i<n;i++){ const a=a0+i/n*6.283,rr_=r*rnd(0.6,1.25); poly.push([lx+Math.cos(a)*rr_,ly+Math.sin(a)*rr_]); }
+  const smp=sampler(o.spr,(lx-r*1.4)*SPR,(ly-r*1.4)*SPR,r*2.8*SPR+2,r*2.8*SPR+2);
+  const pc=makePiece(o.spr,smp,poly,1.5);
+  const g=o.spr.getContext('2d');
+  // cracks run out from the hit and stay painted on, so the pieces carry them
+  g.save(); g.setTransform(SPR,0,0,SPR,0,0); g.globalCompositeOperation='source-atop';
+  g.strokeStyle='rgba(10,12,16,.6)'; g.lineWidth=1.3; g.lineJoin='miter';
+  const nc=2+((power*2)|0);
+  for(let k=0;k<nc;k++){
+    let a=Math.random()*6.283,x=lx,y=ly,len=rnd(10,26)*Math.sqrt(power);
+    g.beginPath(); g.moveTo(x,y);
+    for(let s=0;s<4;s++){ a+=rnd(-0.7,0.7); x+=Math.cos(a)*len/4; y+=Math.sin(a)*len/4; g.lineTo(x,y); }
+    g.stroke();
+  }
+  g.globalCompositeOperation='destination-out';
+  g.beginPath(); poly.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y)); g.closePath(); g.fill();
+  g.restore();
+  o.whiteDirty=true;
+  if(pc){
+    const p=addPiece(pc,o.x-PAD+pc.cx,o.y-PAD+pc.cy,0,o.def.mat,2,rnd(200,520)*power,-rnd(150,420)*power,rnd(-18,18));
+    p.hitIds=new Set([o.id]);
+  }
+}
+// Returns true when it broke.
+function damage(o,dmg,ix,iy,dirx,diry,power,src){
+  if(o.dead) return false;
+  // Punches are the main damage dealers (Luke). Flying debris still cracks,
+  // chips and rattles things, but a piece knocks off at most 1 HP, debris in
+  // total takes at most T.debrisShare of a thing's health, and it never lands
+  // the last hit (breaking things from far away took the challenge out).
+  if(src==='debris'&&!T.debrisFinishes){
+    const room=Math.floor(o.def.hp*T.debrisShare)-(o.debrisTaken||0);
+    dmg=Math.max(0,Math.min(dmg,1,room,o.hp-1));
+    o.debrisTaken=(o.debrisTaken||0)+dmg;
+  }
+  o.hp-=dmg; o.flash=0.09; o.wob=Math.min(1.5,0.5+power*0.35);
+  if(o.hp<=0){ breakObj(o,ix,iy,dirx,diry,power,src); return true; }
+  chip(o,ix,iy,Math.min(power,2.2));
+  MAT[o.def.mat].hit(ix,power);
+  if(MAT[o.def.mat].spark) burst('spark',ix,iy,5+((power*3)|0),{ang:Math.atan2(-0.4,-dirx),spread:1.3,speed:520});
+  burst('dust',ix,iy,2,{col:MAT[o.def.mat].dust,size:8});
+  addMoney(o.def.value*0.04);
+  return false;
+}
+function breakObj(o,ix,iy,dirx,diry,power,src){
+  o.dead=true;
+  const def=o.def;
+  const lx=clamp(ix-o.x+PAD,0,def.w+PAD*2),ly=clamp(iy-o.y+PAD,0,def.h+PAD*2);
+  const n=Math.round(def.shards*(0.75+Math.min(power,3.6)*0.22));
+  const parts=shatter(o.spr,def.w+PAD*2,def.h+PAD*2,lx,ly,n,Math.min(def.w,def.h)*0.5+26);
+  launchPieces(parts,(x,y)=>[o.x-PAD+x,o.y-PAD+y],0,def.mat,0,ix,iy,dirx,diry,power);
+  // sound and dust
+  if(def.sound==='car'){ play('hvac',{pan:panOf(ix)}); play('glassCrash',{db:-2,pan:panOf(ix)}); play('smash',{db:8,pan:panOf(ix)}); play('metal',{db:2,pitch:-4,pan:panOf(ix)}); }
+  else MAT[def.mat].brk(ix);
+  burst('flash',ix,iy,1,{size:12+power*7,life:0.05});
+  burst('dust',ix,iy,6+((power*3)|0),{col:MAT[def.mat].dust,size:12,vx:dirx*140});
+  if(MAT[def.mat].spark) burst('spark',ix,iy,10+((power*5)|0),{ang:Math.atan2(diry,dirx),spread:1.6,speed:900});
+  if(parts.some(p=>p.glassy)) burst('glint',ix,iy,12);
+  if(def.crate) S.pendingPick=true; // opens the upgrade pick at the end of this frame
+  const fx=def.fx||[];
+  if(fx.includes('water')) S.geysers.push({x:o.x+def.w/2,t:2.8});
+  if(fx.includes('electric')){
+    play('short',{pan:panOf(ix)});
+    const sx=o.x+def.w*0.6,sy=o.y+Math.min(60,def.h*0.2);
+    burst('spark',sx,sy,26,{speed:900}); burst('flash',sx,sy,1,{size:22,life:0.08});
+  }
+  if(fx.includes('leaves')) burst('leaf',o.x+def.w/2,o.y+40,40,{vx:dirx*160});
+  if(fx.includes('paper')) burst('paper',ix,iy,def.type==='trashBags'?18:14,{vx:dirx*200});
+  // reward
+  const now_=S.t;
+  S.combo=(now_-S.lastBreakAt<1.6)?S.combo+1:1; S.lastBreakAt=now_; S.comboT=1.6;
+  addMoney(def.value);
+  S.breaks++;
+  if(src==='debris') return;
+  const big=power>=3;
+  hitstop(big?T.hitstopHeavy:T.hitstopBreak);
+  shake(big?T.shakeHeavy:T.shakeBreak*(0.7+def.hp*0.08));
+  if(power>=3.4) S.slowT=0.22;
+}
+
+/* ------------------------------------------------------------ strikes */
+const overlap=(a,b)=>a.x0<b.x1&&a.x1>b.x0&&a.y0<b.y1&&a.y1>b.y0;
+// Fist volume vs everything: objects take damage, loose pieces get batted.
+function strike(box,{dmg,power,dirx,diry,fx,fy,first=false,exclude=null}){
+  const res={hit:0,broke:0,pieces:0,blockers:[]};
+  const born=pieceSerial; // pieces this strike makes are already flying: don't bat them again
+  const cands=[];
+  for(const o of S.objs){
+    if(o.dead||o===exclude||o.x>box.x1||o.x+o.w<box.x0) continue;
+    for(const b of o.wb){ if(overlap(box,b)){ cands.push([o,b]); break; } }
+  }
+  cands.sort((a,b)=>a[1].x0-b[1].x0);
+  for(const [o,b] of (first?cands.slice(0,1):cands)){
+    const ix=clamp(fx,b.x0+1,b.x1-1),iy=clamp(fy,b.y0+2,b.y1-2);
+    res.hit++;
+    if(damage(o,dmg,ix,iy,dirx,diry,power,'fist')) res.broke++; else res.blockers.push(o);
+  }
+  for(const p of S.pieces){
+    if(p.dead||p.sn>born) continue;
+    const rr_=p.r*0.6;
+    if(p.x+rr_<box.x0||p.x-rr_>box.x1||p.y+rr_<box.y0||p.y-rr_>box.y1) continue;
+    res.pieces++;
+    if(power>=2.2&&p.mass>260&&p.gen<2&&fracturePiece(p,clamp(fx,p.x-p.r,p.x+p.r),p.y,power,dirx,diry)) continue;
+    const k=1/Math.sqrt(1+p.mass/300);
+    p.vx=Math.max(p.vx,0)+dirx*rnd(500,800)*power*k+S.speed*0.5;
+    p.vy=Math.min(p.vy,0)+diry*rnd(300,600)*power*k-rnd(150,350)*k;
+    p.wv+=rnd(-20,20)*k; p.sleep=false; p.restT=0;
+  }
+  if(res.pieces&&!res.hit){ play('jabHit',{db:-8,pitch:3}); }
+  return res;
+}
+function shockwave(x,y,radius,dmg,power,exclude){
+  let n=0;
+  for(const o of S.objs){
+    if(o.dead||o===exclude||o.x>x+radius||o.x+o.w<x-radius) continue;
+    for(const b of o.wb){
+      const cx=clamp(x,b.x0,b.x1),cy=clamp(y,b.y0,b.y1),d=Math.hypot(cx-x,cy-y);
+      if(d>radius) continue;
+      const k=1-d/radius;
+      damage(o,Math.max(1,Math.round(dmg*(0.5+k*0.5))),cx,cy,Math.sign(cx-x)||1,-0.4,power*(0.6+k*0.4),'fist'); n++;
+      break;
+    }
+  }
+  return n;
+}
+function popRubble(x,radius,k){
+  for(const p of S.pieces){
+    if(p.dead) continue;
+    const d=Math.abs(p.x-x); if(d>radius||p.y<GROUND-90) continue;
+    const f=(1-d/radius)*k,h=1/Math.sqrt(1+p.mass/400);
+    p.sleep=false; p.restT=0;
+    p.vy=-rnd(520,980)*f*(0.5+h*0.5); p.vx+=(p.x-x)*1.6*f+rnd(-60,60); p.wv+=rnd(-14,14)*h;
+  }
+}
+
+/* ------------------------------------------------ his animations
+   Everything Stick Fight has (sf-anims.js, exported from the real game) posed
+   and drawn by Stick Fight's own rig and look (sf-rig.js, copied verbatim).
+   Each action plays the clip in its SLOT; the MOVES panel swaps any clip into
+   any slot. */
+const ANIMS=window.SF_ANIMS||{moves:{},poses:{},loco:{},special:{},recorded:{}},RIG=window.SFRIG;
+const CAT=new Map(); // id -> {id,group,label,kind:'clip'|'cycle'|'pose',...}
+(function buildCatalog(){
+  const add=(id,e)=>CAT.set(id,Object.assign({id,hits:[]},e));
+  // recorded movement (the game's own gait, frame by frame at 60 fps)
+  const R=ANIMS.recorded||{};
+  const cyc=(name,label,from,len,extra={})=>{ const fr=R[name]&&R[name].frames; if(!fr||fr.length<from+len) return;
+    add('rec/'+name,{group:'Movement (recorded)',label,kind:'cycle',loop:true,poses:fr.slice(from,from+len).map(f=>f.pose),dur:len/60,...extra}); };
+  cyc('run','run (his sprint gait)',30,27,{nativeSpeed:560});
+  cyc('walk','walk',40,47);
+  cyc('guard','Wing Chun guard (breathing)',4,192);
+  // His LIVE double jump (Stick Fight's startDoubleJump: tuck into a ball, two
+  // whole turns, open onto the feet), recorded from the game: neutral = his
+  // backflip, toward facing = the front flip. Played fitted to the airtime.
+  for(const [name,label] of [['flipBack','double jump flip (his live backflip)'],['flipFront','double jump flip (his live front flip)']]){
+    const r=R[name]; if(!r||!r.frames||!r.meta) continue;
+    const n=Math.max(2,Math.round(r.meta.dur*60)+1);
+    add('rec/'+name,{group:'Movement (recorded)',label,kind:'cycle',loop:false,fitAir:true,poses:r.frames.slice(0,n).map(f=>f.pose),dur:r.meta.dur});
+  }
+  for(const name of ['jump','runJump']){ const fr=R[name]&&R[name].frames; if(!fr) continue;
+    add('rec/'+name,{group:'Movement (recorded)',label:name==='jump'?'standing jump (whole)':'running jump (whole)',kind:'cycle',loop:false,poses:fr.map(f=>f.pose),dur:fr.length/60}); }
+  for(const [id,m] of Object.entries(ANIMS.moves||{})){
+    if(!m.clip||!m.clip.length) continue;
+    const group={variant:'Variants',dormant:'Dormant (unused in Stick Fight)',special:'Special'}[m.group]||'Moves';
+    add(id,{group,label:(m.label?m.label+'  ·  ':'')+id,kind:'clip',clip:m.clip,dur:m.dur||0.4,air:!!m.air,hits:m.hits||[],cancel:m.cancel});
+  }
+  for(const [id,c] of Object.entries(ANIMS.loco||{})){
+    const name=id.replace('package/','');
+    if(c&&c.frames) add('loco/'+name,{group:'Movement (clips)',label:name.replace('_',' '),kind:'clip',clip:c.frames,dur:c.dur||0.3,loop:!!c.loop});
+    else if(Array.isArray(c)&&c[0]&&c[0].pose) add('loco/'+name,{group:'Movement (clips)',label:name,kind:'clip',clip:c,dur:/walk/i.test(name)?0.62:/run/i.test(name)?0.72:0.5,loop:/walk|run/i.test(name)});
+  }
+  // His jump squat: his jump's keys up to take-off (Stick Fight's JUMP_TAKEOFF),
+  // on the floor, as Stick Fight builds JUMP_SQUAT_FRAMES - here quick (3 frames).
+  const raw=ANIMS.loco&&ANIMS.loco.jumpRawKeys, TAKEOFF=0.393498318163;
+  if(Array.isArray(raw)) add('loco/jumpSquat',{group:'Movement (clips)',label:'jump squat (his, quick)',kind:'clip',dur:0.05,
+    clip:raw.filter(k=>k.t<=TAKEOFF+1e-9).map(k=>({t:k.t/TAKEOFF,e:k.t?'flow':'lin',pose:Object.assign({},k.pose,{lift:0})}))});
+  // His double-jump flip the other way: Stick Fight's front flip is the same clip played backwards.
+  const dj=ANIMS.moves&&ANIMS.moves['special/doubleJump'];
+  if(dj&&dj.clip) add('special/doubleJumpFront',{group:'Special',label:'double jump flip (front flip)',kind:'clip',dur:dj.dur,
+    clip:dj.clip.slice().reverse().map((k,i,arr)=>({t:1-k.t,e:i?(arr[i-1].e||'out'):'lin',pose:k.pose}))});
+  if(ANIMS.special&&ANIMS.special.wallFlipLand) add('special/wallFlipLand',{group:'Special',label:'wall flip landing',kind:'clip',clip:ANIMS.special.wallFlipLand,dur:0.3});
+  for(const [id,pz] of Object.entries(ANIMS.poses||{})) if(RIG) add('pose/'+id,{group:'Poses',label:id,kind:'pose',pose:RIG.P(pz)});
+})();
+// The game's actions, and what plays for each out of the box.
+const SLOTS=[
+  ['run','Running',{id:'rec/run',speed:1}],
+  ['jabA','Jab (1st)',{id:'lukepunch1',speed:1.8}],
+  ['jabB','Jab (2nd)',{id:'lukepunch2',speed:1.8}],
+  ['airJab','Air jab',{id:'nairpunch',speed:1.2}],
+  ['charge','Charging (holds 1st frame)',{id:'lungepunch',speed:1}],
+  ['heavy','Heavy punch',{id:'lungepunch',speed:1.3}],
+  ['fling','Air fling',{id:'fairpunch',speed:1.3}],
+  ['gpunch','Ground punch',{id:'dairpunch',speed:1}],
+  ['jumpSquat','Jump squat',{id:'loco/jumpSquat',speed:1}],
+  ['rise','Rocketing up (plays by height)',{id:'loco/jump_rise',speed:1}],
+  ['airJump','Jump in the air (fits the airtime)',{id:'rec/flipBack',speed:1}],
+  ['slam','Slam',{id:'dairpunch',speed:1}],
+  ['fall','Falling',{id:'pose/jumpFall',speed:1}],
+  ['land','Landing',{id:'loco/jump_land',speed:1}],
+  ['idle','Title screen',{id:'rec/guard',speed:1}],
+];
+const SLOT_DEFAULTS=Object.fromEntries(SLOTS.map(([k,,d])=>[k,d]));
+const SLOT_KEY='smash_slots_v1';
+let slotPicks={};
+try{ slotPicks=JSON.parse(localStorage.getItem(SLOT_KEY)||'{}')||{}; }catch(e){ slotPicks={}; }
+function slotPick(slot){ const v=slotPicks[slot],d=SLOT_DEFAULTS[slot]; return {id:v&&CAT.has(v.id)?v.id:d.id,speed:clamp(Number(v&&v.speed)||d.speed,0.1,5)}; }
+function saveSlots(){ try{ localStorage.setItem(SLOT_KEY,JSON.stringify(slotPicks)); }catch(e){} }
+const FALLBACK={id:'none',kind:'pose',pose:null,dur:0.3,hits:[]};
+function slotEntry(slot){ return CAT.get(slotPick(slot).id)||FALLBACK; }
+const JAB_SLOTS=new Set(['jabA','jabB','airJab']);
+function slotRate(slot){ return slotPick(slot).speed*(JAB_SLOTS.has(slot)&&S?jabRateMult():1); }
+function sampleEntry(e,time){
+  if(!RIG) return null;
+  if(e.kind==='pose') return e.pose||RIG.P({});
+  if(e.kind==='cycle'){
+    const n=e.poses.length,u=time/e.dur;
+    if(e.loop) return RIG.sampleCycle(e.poses,u);
+    const f=clamp(u,0,1)*(n-1),i=Math.floor(f);
+    return blendPoses(e.poses[i],e.poses[Math.min(n-1,i+1)],f-i);
+  }
+  const u=e.loop?(((time/e.dur)%1)+1)%1:clamp(time/e.dur,0,1);
+  return RIG.sampleClip(e.clip,u);
+}
+// Channel by channel; angles take the short way round, so two unrelated clips never spin.
+const LINEAR_CH=/Proj$|Depth$|^lift$|^hipH$|^headLift$|^hipAir$/;
+function blendPoses(a,b,k){
+  const out={};
+  for(const key of new Set([...Object.keys(a),...Object.keys(b)])){
+    const va=a[key],vb=b[key];
+    if(typeof vb!=='number'&&typeof va!=='number'){ out[key]=k<0.5?va:vb; continue; }
+    const x=typeof va==='number'?va:(RIG.STANCE[key]??vb),y=typeof vb==='number'?vb:(RIG.STANCE[key]??va);
+    if(LINEAR_CH.test(key)) out[key]=x+(y-x)*k;
+    else out[key]=x+((((y-x)%360)+540)%360-180)*k;
+  }
+  return out;
+}
+function plainPose(p){ const o={}; for(const k in p) o[k]=p[k]; return o; }
+const RUN_LEG_SLOTS=new Set(['jabA','jabB','heavy','charge']);
+// Only the jabs take the run's torso lean: the charge keeps his pull-back
+// (Luke loves the rev-up) and the heavy keeps its own lunge, already further forward.
+const LEAN_SLOTS=new Set(['jabA','jabB']);
+const LEG_CH=['bT','bS','fT','fS','bTProj','bSProj','fTProj','fSProj','bTDepth','bSDepth','fTDepth','fSDepth',
+  'bFoot','fFoot','bFootYaw','fFootYaw','bFootRoll','fFootRoll','swapLegs','hipH','lift'];
+const UPPER_ANGLES=['spine','bU','bF','fU','fF'];
+// The run's legs + hips under the punch's spine, arms and head. A whole-body
+// tilt in the punch (rot) is folded into its top half, so that half looks
+// exactly as drawn while the legs stay upright and running.
+function runningLegs(top,run,lean=true){
+  if(!run) return top;
+  const out=plainPose(top),rot=Number(top.rot)||0;
+  for(const k of UPPER_ANGLES) if(typeof out[k]==='number') out[k]+=rot;
+  out.rot=Number(run.rot)||0; out.turn=Number(run.turn)||0;
+  // His torso keeps the run's forward lean (and its bob) while he punches
+  // (Luke). Arm angles are absolute in his rig, so the punch still flies
+  // straight - it just comes from a leaned-in body.
+  if(lean&&typeof run.spine==='number'&&typeof out.spine==='number'){
+    const k=clamp(T.punchLean,0,1); out.spine+=((((run.spine-out.spine)%360)+540)%360-180)*k;
+  }
+  for(const k of LEG_CH){ if(run[k]!==undefined) out[k]=run[k]; else delete out[k]; }
+  if(top.layers||run.layers){ const L=Object.assign({},top.layers||{}); if(run.layers){ if(run.layers.rearLeg) L.rearLeg=run.layers.rearLeg; if(run.layers.frontLeg) L.frontLeg=run.layers.frontLeg; } out.layers=L; }
+  return out;
+}
+// What should be playing right now.
+function wantAnim(p){
+  if(S.mode==='title') return {slot:'idle',key:'idle'};
+  const a=p.act;
+  if(a) return {slot:a.slot,key:a.kind+a.serial,hold:a.kind==='fling'||a.kind==='slam'?'hit':null};
+  if(p.charging) return {slot:p.ground?'charge':'fling',key:'charge'+(p.ground?'g':'a'),hold:'first'};
+  if(!p.ground&&p.flipT>0) return {slot:'airJump',key:'flip'+p.riseSerial};
+  if(!p.ground){
+    if(p.vy<0&&(p.launched||p.jumped)) return {slot:'rise',key:'rise'+p.riseSerial,hold:'hit'};
+    return {slot:'fall',key:'fall'};
+  }
+  if(p.landT>0) return {slot:'land',key:'land'+p.landSerial,hold:'end'};
+  return {slot:'run',key:'run'};
+}
+function updateAnim(p,dt){
+  if(!RIG) return;
+  const w=wantAnim(p);
+  if(!p.anim||p.anim.key!==w.key){
+    if(p.pose){ p.blendFrom=plainPose(p.pose); p.blendFromGround=p.look.grounded; p.blendT=0; }
+    p.anim={key:w.key,slot:w.slot,t:0,hold:w.hold};
+  }
+  const A=p.anim,e=slotEntry(A.slot);
+  let rate=slotRate(A.slot);
+  // One stride clock that never stops, so the run picks up where it was
+  // (and the legs under a punch keep the same stride).
+  const runE=slotEntry('run');
+  p.runT=(p.runT||0)+dt*slotRate('run')*(runE.nativeSpeed?S.speed/runE.nativeSpeed:1);
+  if(A.slot==='run') A.t=p.runT;
+  else if(A.slot==='rise'&&e.kind!=='pose'){
+    // As Stick Fight plays his jump: by height, not by clock. The clip runs
+    // from take-off to its last key at the top of the arc, front-loaded
+    // (1-(1-x)^4) so the push off the floor comes in the first frames.
+    if(!(p.riseFromVy>=-p.vy)) p.riseFromVy=-p.vy;
+    const x=clamp(1+p.vy/Math.max(1,p.riseFromVy),0,1);
+    A.t=(1-Math.pow(1-x,T.riseEase))*e.dur;
+  }
+  else if(A.slot==='airJump'&&e.kind!=='pose'){
+    // the whole flip, squeezed to fit the airtime he has (Stick Fight's rule)
+    A.t=clamp(1-p.flipT/Math.max(1e-3,p.flipDur),0,1)*e.dur;
+  }
+  else if(A.hold==='first') A.t=0;
+  else{
+    A.t+=dt*rate;
+    const h=e.hits&&e.hits[0];
+    if(A.hold==='hit'&&e.kind!=='pose') A.t=Math.min(A.t,(h?Math.max(h.from,h.to):0.6)*e.dur);
+    if(A.hold==='end'&&e.kind!=='pose') A.t=Math.min(A.t,e.dur);
+  }
+  let pose=sampleEntry(e,A.t);
+  if(!pose) return;
+  // fill anything a clip leaves out, without losing its foot blend
+  for(const k in RIG.STANCE) if(pose[k]===undefined) pose[k]=RIG.STANCE[k];
+  if(p.blendFrom&&p.blendT<T.animBlend){
+    p.blendT+=dt;
+    const k=clamp(p.blendT/Math.max(1e-3,T.animBlend),0,1),u=k*k*(3-2*k);
+    // a grounded hip height on only one side: blend against what the other side implies
+    const from=p.blendFrom,to=plainPose(pose);
+    const hipOf=q=>RIG.skeleton(q,0,0,1,true).hipH;
+    if(p.ground){
+      if(Number.isFinite(from.hipH)&&!Number.isFinite(to.hipH)) to.hipH=hipOf(to);
+      if(!Number.isFinite(from.hipH)&&Number.isFinite(to.hipH)&&p.blendFromGround) from.hipH=hipOf(from);
+    }
+    pose=blendPoses(from,to,u);
+    if(k>=1) p.blendFrom=null;
+  }
+  // Legs keep running under ground punches: the punch drives his top half,
+  // the run cycle his legs and hips (done after the blend, so the stride
+  // never drags while one clip hands over to the next).
+  if(T.runLegs&&p.ground&&RUN_LEG_SLOTS.has(A.slot)) pose=runningLegs(pose,sampleEntry(runE,p.runT),LEAN_SLOTS.has(A.slot));
+  p.pose=pose;
+  const L=p.look;
+  if(L.grounded!==p.ground){ L.footGrounded=L.grounded; L.footSwitchAge=0; } else { L.footGrounded=p.ground; L.footSwitchAge+=dt; }
+  L.grounded=p.ground; L.breathT=(S.t||0)+(S.titleT||0);
+  p.sk=RIG.skeleton(pose,p.x,p.y,1,p.ground);
+}
+
+/* ------------------------------------------------------------- player */
+function newPlayer(){
+  return {x:anchorX(),y:GROUND,vx:0,vy:0,ground:true,support:null,act:null,actT:0,side:0,
+    queued:null,charging:false,charge:0,chargeSnd:null,flingV:0,lunge:0,launched:false,
+    blockedT:0,dead:false,landT:0,riseSerial:0,landSerial:0,
+    launchCD:0,cdDeny:0,readyFlash:0,slamFrom:GROUND,sweetPlayed:false,jumpReady:true,
+    anim:null,pose:null,sk:null,blendFrom:null,blendT:0,
+    // what Stick Fight's look reads off a fighter
+    look:{player:true,facing:1,grounded:true,ragdoll:false,footGrounded:true,footSwitchAge:9,breathT:0,wallRunSide:0,cartwheel:false}};
+}
+function heldTime(){
+  let h=0;
+  for(const t of touches.values()) if(!t.swiped&&!t.consumed) h=Math.max(h,now()-t.t0);
+  return h;
+}
+const busy=a=>a&&(a.kind==='gpunch'||a.kind==='slam'||a.kind==='fling');
+let actSerial=0;
+// An action timed by the clip in its slot: its length at the slot's speed, the
+// hit on the clip's own contact frame, and the next press allowed just after.
+function actFromSlot(kind,slot,extra={}){
+  const e=slotEntry(slot),rate=slotRate(slot);
+  const dur=(e.kind==='pose'?0.25:e.dur)/rate;
+  const h=e.hits&&e.hits[0];
+  const hitAt=(h?h.from:0.35)*dur;
+  return Object.assign({kind,slot,dur,hitAt,lock:hitAt+0.03,joint:h&&h.joint||'hdF',done:false,serial:++actSerial},extra);
+}
+function doJab(){
+  const p=S.player; if(S.mode!=='play'||p.dead) return;
+  if(busy(p.act)) return;
+  if(p.act&&p.actT<(p.act.lock??0.16)){ p.queued='jab'; return; }
+  p.side^=1;
+  p.act=actFromSlot('jab',p.ground?(p.side?'jabA':'jabB'):'airJab'); p.actT=0; // 1st press = his 1st punch
+  play('swingLight',{db:-3});
+}
+function doHeavy(c,perfect=false){
+  const p=S.player; if(S.mode!=='play'||p.dead) return;
+  if(busy(p.act)) return;
+  if(!p.ground){ startFling(c,perfect); return; }
+  p.act=actFromSlot('heavy','heavy',{c,perfect}); p.actT=0; p.lunge=perfect?0.18:0.12;
+  play('swingHeavy');
+  if(perfect) play('sweet',{db:2});
+}
+function startFling(c,perfect=false){
+  const p=S.player;
+  p.act={kind:'fling',slot:'fling',c,perfect,dur:T.flingTime*(0.7+0.5*c)*(perfect?1.25:1),hitAt:99,hit:new Set(),serial:++actSerial}; p.actT=0;
+  p.flingV=lerp(T.flingMin,T.flingMax,c)*(perfect?1.25:1); p.vy=Math.min(p.vy,0)*0.15;
+  if(perfect){ play('sweet',{db:2}); popText('PERFECT',p.x+40,p.y-130,'#fff3b0'); }
+  play('swingHeavy',{pitch:-1}); play('jump',{db:-4,pitch:-3});
+  burst('ring',p.x-10,p.y-70,1,{size:70,life:0.2});
+}
+// Swipe up: a plain jump, no recharge. His own jump squat first, squeezed to
+// 3 frames (Stick Fight's 8 would make a runner's jump feel late - Luke asked
+// for a quick one), then his jump clip by height on the way up, like the launch.
+// One jump per landing (Luke): on the ground with the squat, or - if he got
+// airborne another way (the ground-punch launch, a fall) - in the air, at once.
+function doJump(){
+  const p=S.player; if(S.mode!=='play'||p.dead||!p.jumpReady) return;
+  if(busy(p.act)||(p.act&&p.act.kind==='squat')) return;
+  if(!p.ground){ takeOff(p,true); return; }
+  // a jump cuts a punch short; his quick squat, then off the ground
+  const a=actFromSlot('squat','jumpSquat'); a.hitAt=a.dur; a.dur+=0.001;
+  p.act=a; p.actT=0; p.queued=null;
+}
+function takeOff(p,air=false){
+  if(!p.ground&&!air) return;
+  p.jumpReady=false; p.launched=false;
+  p.vy=-Math.sqrt(2*G*T.jumpHeight); p.ground=false; p.support=null; p.jumped=true;
+  p.riseSerial++; p.riseFromVy=NaN; p.act=null;
+  if(air){ // his double-jump flip: as long as the clip at most, 82% of the airtime left at least
+    const e=slotEntry('airJump'),left=(-p.vy+Math.sqrt(p.vy*p.vy+2*G*Math.max(0,GROUND-p.y)))/G;
+    p.flipDur=e.fitAir?clamp(left*0.82,0.5,0.72)/slotRate('airJump')   // his live flip: Stick Fight's own rule
+      :Math.min((e.kind==='pose'?0.3:e.dur)/slotRate('airJump'),Math.max(0.1,left*0.82));
+    p.flipT=p.flipDur;
+  }
+  play('jump',{db:-4}); burst(air?'ring':'dust',p.x,p.y-3,air?1:4,air?{size:50,life:0.18}:{col:'#b9b2a6',size:9});
+}
+function doSwipe(){
+  const p=S.player; if(S.mode!=='play'||p.dead) return;
+  if(p.act&&(p.act.kind==='gpunch'||p.act.kind==='slam')) return;
+  if(p.ground){
+    if(p.launchCD>0){ p.cdDeny=0.35; return; } // still recharging: the ring under him flashes
+    // the fist meets the street on his clip's contact frame (capped so the jump stays snappy)
+    const a=actFromSlot('gpunch','gpunch'); a.hitAt=clamp(a.hitAt,0.03,0.13); a.dur=a.hitAt+0.001;
+    p.act=a; p.actT=0;
+  }
+  else{ p.act={kind:'slam',slot:'slam',dur:99,hitAt:99,serial:++actSerial}; p.actT=0; p.vy=T.slamV; p.slamFrom=p.y; p.flingV=Math.min(p.flingV,0); play('swingHeavy',{pitch:-3}); }
+}
+// Slam power by how far he dove: weak from a hop, devastating from the top of
+// a launch (0.3x at the floor, ~0.9x from 130 up, 2.5x from 324 up).
+const slamPow=drop=>slamMult()*(0.3+2.2*Math.pow(clamp(drop/324,0,1.3),1.4));
+function groundPunch(p,fromSlam,drop=0){
+  const x=p.x+14;
+  const sup=p.support;
+  const pow=fromSlam?slamPow(drop):1;
+  if(sup&&!sup.dead&&!(fromSlam&&p.slamHit===sup)){
+    const b=sup.wb.find(b=>p.x+20>b.x0&&p.x-18<b.x1&&Math.abs(b.y0-p.y)<4)||sup.wb[0];
+    damage(sup,fromSlam?4*pow:4,clamp(x,b.x0,b.x1),b.y0+2,0.2,1,fromSlam?Math.min(3.6,1.4+pow*0.8):2,'fist');
+  }
+  const R=fromSlam?(100+drop*0.32)*Math.sqrt(slamMult()):120;
+  shockwave(x,p.y,R,fromSlam?2.5*pow:2,fromSlam?Math.min(3.6,1.2+pow*0.8):1.6,sup);
+  if(!sup){ S.craters.push({x,w:fromSlam?26+drop*0.08*Math.sqrt(slamMult()):30,seed:Math.random()*1e9}); popRubble(x,fromSlam?R*1.4:190,fromSlam?Math.min(1.6,0.6+pow*0.4):1); }
+  burst('dust',x,p.y-4,Math.round(fromSlam?8+pow*5:9),{col:'#b9b2a6',size:16});
+  burst('ring',x,p.y-6,1,{size:R*1.1,life:0.25});
+  burst('flash',x,p.y-6,1,{size:fromSlam?14+pow*8:18,life:0.05});
+  play('thump',{db:fromSlam?Math.min(4,-2+pow*2):0}); play('stone',{db:fromSlam?Math.min(0,-8+pow*3):-6,pitch:-3});
+  shake(fromSlam?6+pow*6:10); hitstop(fromSlam?0.03+pow*0.025:0.045);
+  if(fromSlam&&pow>=1.6) popText(pow>=2.2?'MEGA SLAM':'BIG SLAM',x,p.y-150,'#e0b3ff');
+  p.act=null; p.queued=null; p.slamHit=null;
+  // Launch only when the recharge is done (a slam with it still charging just lands).
+  if(p.launchCD<=0){
+    p.vy=-launchSpeed(); p.ground=false; p.support=null; p.launched=true; p.riseSerial++; p.riseFromVy=NaN;
+    p.launchCD=launchCooldown();
+    play('jump',{db:-2});
+  }
+}
+const BODY={l:18,r:20,top:116};
+// his lead over the left edge: same seconds of grace on a 4:3 tablet as a wide phone
+const anchorX=()=>clamp(VIEWW*T.anchor,360,480);
+function updatePlayer(dt){
+  const p=S.player;
+  // charge from whatever is being held
+  const held=heldTime();
+  const charging=held>=T.holdThreshold&&!busy(p.act)&&!p.dead;
+  if(charging&&!p.charging){ p.charging=true; p.chargeSnd=play('rev',{db:-2}); }
+  if(!charging&&p.charging){ p.charging=false; stopSound(p.chargeSnd); p.chargeSnd=null; }
+  p.charge=charging?clamp((held-T.holdThreshold)/T.chargeFull,0,1):0;
+
+  // current action
+  const a=p.act;
+  if(a){
+    p.actT+=dt;
+    if(!a.done&&p.actT>=a.hitAt){ a.done=true; actHit(p,a); }
+    if(p.act===a&&p.actT>=a.dur){
+      p.act=null;
+      if(p.queued==='jab'){ p.queued=null; doJab(); }
+    }
+  }
+
+  // horizontal speed: hold the anchor, unless flinging, lunging or bounced
+  const target=S.camX+anchorX();
+  let vx=S.speed+clamp((target-p.x)*T.catchUp,-180,T.catchUpMax);
+  const fl=p.act&&p.act.kind==='fling';
+  if(fl){ vx=S.speed+p.flingV*(1-0.4*p.actT/p.act.dur); p.vy=Math.min(p.vy,40); }
+  if(!fl&&p.flingV<0){ vx+=p.flingV; p.flingV=Math.min(0,p.flingV+1400*dt); }
+  if(p.lunge>0){ vx+=300; p.lunge-=dt; }
+  if(p.act&&p.act.kind==='slam') vx=S.speed*0.9;
+  if(p.act&&p.act.kind==='gpunch') vx*=0.5;
+  p.vx=vx;
+
+  // move x, blocked by anything solid
+  let nx=p.x+vx*dt;
+  for(const o of S.objs){
+    if(o.dead||o.x>nx+BODY.r+4||o.x+o.w<nx-BODY.l-4) continue;
+    for(const b of o.wb){
+      const bx={x0:nx-BODY.l,x1:nx+BODY.r,y0:p.y-BODY.top,y1:p.y-3};
+      if(!overlap(bx,b)) continue;
+      if(p.x+BODY.r>b.x0+2) continue; // already inside from above/below: vertical pass handles it
+      if(fl&&!p.act.hit.has(o.id)){
+        p.act.hit.add(o.id);
+        const c=p.act.c;
+        const fd=Math.max(lerp(4,10,c),jabDmg()*2+1)*(p.act.perfect?T.perfectMult:1);
+        if(damage(o,fd,b.x0+1,clamp(p.y-70,b.y0,b.y1),1,-0.1,p.act.perfect?4:lerp(2.2,3.6,c),'fist')){ hitstop(0.05); continue; }
+      }
+      nx=b.x0-BODY.r-0.01; p.blockedT=0.12;
+      if(fl){ p.act=null; p.flingV=-320; shake(6); }
+    }
+  }
+  p.x=nx;
+  if(fl){ // the fist leads the fling and bats loose pieces too
+    strike({x0:p.x,x1:p.x+70,y0:p.y-115,y1:p.y-30},{dmg:0,power:2.6,dirx:1,diry:-0.2,fx:p.x+60,fy:p.y-70,first:true});
+  }
+
+  // vertical
+  if(p.support&&(p.support.dead||!p.support.wb.some(b=>p.x+BODY.r>b.x0&&p.x-BODY.l<b.x1&&Math.abs(b.y0-p.y)<3))){ p.support=null; p.ground=false; }
+  if(p.ground&&!p.support&&p.y<GROUND-1) p.ground=false;
+  if(!p.ground){
+    if(!fl) p.vy+=G*dt*(p.act&&p.act.kind==='slam'?0.2:1);
+    let ny=p.y+p.vy*dt;
+    for(const o of S.objs){
+      if(o.dead||o.x>p.x+BODY.r||o.x+o.w<p.x-BODY.l) continue;
+      for(const b of o.wb){
+        if(p.x+BODY.r<=b.x0||p.x-BODY.l>=b.x1) continue;
+        if(p.vy>0&&p.y<=b.y0+0.5&&ny>=b.y0){ // coming down on top of it
+          if(p.act&&p.act.kind==='slam'){
+            const pow=slamPow(Math.max(0,b.y0-p.slamFrom));
+            if(damage(o,4*pow,clamp(p.x,b.x0,b.x1),b.y0+2,0.15,1,Math.min(3.6,1.4+pow*0.8),'fist')){ hitstop(0.05); break; }
+            p.slamHit=o; // already struck: the ground punch on landing must not hit it again
+          }
+          ny=b.y0; p.support=o; landed(p,ny);
+          break;
+        }
+        if(p.vy<0&&p.y-BODY.top>=b.y1-0.5&&ny-BODY.top<b.y1){ // rising into it
+          if(p.launched&&damage(o,4,clamp(p.x+6,b.x0,b.x1),b.y1-2,0.2,-1,2.2,'fist')){ hitstop(0.04); break; }
+          ny=b.y1+BODY.top; p.vy=0; shake(4);
+          break;
+        }
+      }
+      if(p.ground) break;
+    }
+    if(!p.ground){
+      if(ny>=GROUND){ ny=GROUND; p.support=null; landed(p,ny); }
+      p.y=ny;
+    }
+  }
+  if(p.vy>0) p.launched=false;
+
+  // geysers lift
+  for(const g of S.geysers){
+    if(Math.abs(p.x-g.x)<34&&p.y>170){ p.vy=Math.max(-820,p.vy-5200*dt); if(p.ground){ p.ground=false; p.support=null; p.y-=1; } }
+  }
+
+  // running through settled rubble kicks it on ahead
+  if(p.ground){
+    for(const q of S.pieces){
+      if(q.dead||q.kickT>0) continue;
+      if(q.x<p.x-6||q.x>p.x+26+q.r*0.4||q.y<p.y-40-q.r) continue;
+      const k=1/Math.sqrt(1+q.mass/250);
+      q.sleep=false; q.restT=0; q.kickT=0.3;
+      q.vx=S.speed*rnd(1.15,1.6)*Math.max(k,0.35); q.vy=-rnd(120,360)*k; q.wv=rnd(-12,12)*k;
+    }
+  }
+
+  if(p.blockedT>0) p.blockedT-=dt;
+  if(p.landT>0) p.landT-=dt;
+  if(p.cdDeny>0) p.cdDeny-=dt;
+  if(p.flipT>0) p.flipT=Math.max(0,p.flipT-dt);
+  if(p.readyFlash>0) p.readyFlash-=dt;
+  if(p.launchCD>0){ p.launchCD-=dt; if(p.launchCD<=0){ p.launchCD=0; p.readyFlash=0.4; } }
+  // the charge's sweet spot opening: a click so it can be timed by ear too
+  if(p.charging){ const over=heldTime()-T.holdThreshold-T.chargeFull; if(over>=0&&!p.sweetPlayed){ p.sweetPlayed=true; play('sweet',{db:-8,pitch:5}); } }
+  else p.sweetPlayed=false;
+  updateAnim(p,dt);
+}
+function landed(p,y){
+  const hard=p.vy;
+  p.ground=true; p.vy=0; p.y=y; p.jumped=false; p.jumpReady=true; p.flipT=0;
+  if(p.act&&p.act.kind==='slam'){ groundPunch(p,true,Math.max(0,y-p.slamFrom)); return; }
+  if(p.act&&p.act.kind==='fling'){ p.act=null; }
+  if(hard>500){ play('land',{db:-4+Math.min(4,hard/400)}); burst('dust',p.x,y-3,4,{col:'#b9b2a6',size:10});
+    const e=slotEntry('land'); p.landT=Math.min(0.35,(e.kind==='pose'?0.12:e.dur)/slotRate('land')); p.landSerial++; }
+}
+function actHit(p,a){
+  if(a.kind==='gpunch'){ groundPunch(p,false); return; }
+  if(a.kind==='squat'){ takeOff(p); return; }
+  const heavy=a.kind==='heavy';
+  const reach=heavy?T.heavyReach:T.jabReach;
+  // the hit lands where the clip's striking joint is right now
+  const j=p.sk&&p.sk[a.joint];
+  const fx=j?j.x:p.x+30,fy=j?clamp(j.y,p.y-170,p.y+20):p.y-92;
+  const box={x0:p.x-6,x1:Math.max(p.x+reach,fx+24),y0:p.y-160,y1:p.y+(p.ground?-4:30)};
+  const c=heavy?a.c:0,perfect=heavy&&a.perfect;
+  const power=perfect?4.2:heavy?lerp(1.6,3.6,c):1.1;
+  const dmg=perfect?perfectDmg():heavy?heavyDmg(c):jabDmg();
+  const res=strike(box,{dmg,power,dirx:1,diry:heavy?-0.25:-0.15,fx,fy,first:!heavy});
+  if(perfect){ // the sweet spot: everything in reach is obliterated
+    popText('PERFECT',fx+10,fy-60,'#fff3b0');
+    burst('ring',fx+20,fy,1,{size:220,life:0.3}); burst('ring',fx+20,fy,1,{size:120,life:0.2});
+    burst('spark',fx+10,fy,30,{speed:1100});
+    play('smash',{db:10}); play('heavyHit',{db:4,pitch:-3});
+    hitstop(0.16); shake(22); S.slowT=Math.max(S.slowT,0.28);
+  }
+  if(res.hit){
+    play(heavy?'heavyHit':'jabHit',{db:heavy?2:0});
+    if(!res.broke){ hitstop(heavy?0.07:T.hitstopChip); shake(heavy?8:T.shakeChip); }
+    burst('flash',fx+8,fy,1,{size:heavy?18:10,life:0.05});
+  }
+  if(heavy){ // the air in front of a heavy swing shoves loose rubble too
+    burst('ring',fx+20,fy,1,{size:60+c*60,life:0.18});
+    for(const q of S.pieces){ if(q.dead) continue; const dx=q.x-p.x; if(dx<0||dx>260+c*200||q.y<p.y-220) continue;
+      const k=(1-dx/(460))*(0.4+c*0.6)/Math.sqrt(1+q.mass/300); q.sleep=false; q.vx+=900*k; q.vy-=300*k; }
+  }
+  if(!p.ground&&(res.hit||res.pieces)) p.vy=Math.min(p.vy,-T.airPop); // hitting things keeps him up
+}
+
+/* -------------------------------------------------------------- state */
+let S=null;
+function newGame(mode='play'){
+  S={t:0,camX:0,speed:T.runSpeed,objs:[],pieces:[],parts:[],craters:[],geysers:[],nextSpawn:820,money:0,
+    combo:0,comboT:0,lastBreakAt:-9,breaks:0,freeze:0,slowT:0,shake:0,mode,deadT:0,best:+(localStorage.getItem('smash_best')||0),
+    up:{},callouts:[],pops:[],nextCrate:T.crateFirst*40,camY:camBaseY()};
+  S.player=newPlayer();
+  spawnAhead();
+}
+// Camera height: the street near the bottom, rising with him on a launch.
+// The street sits T.thumbRoom up from the bottom: everything below it is plain
+// road, dead space for the thumbs (Mario Run style), so fingers never cover the action.
+const camBaseY=()=>GROUND+T.viewH*T.thumbRoom-T.viewH;
+function updateCamera(dt){
+  const p=S.player,base=camBaseY();
+  const want=Math.min(base,p.y-BODY.top-70);
+  S.camY+=(want-S.camY)*Math.min(1,dt*9);
+  S.camY=Math.min(S.camY,p.y-BODY.top-24,base); // never lose his head off the top
+}
+function die(){
+  if(GOD) return;
+  const p=S.player; if(p.dead) return;
+  p.dead=true; S.mode='dead'; S.deadT=0;
+  stopSound(p.chargeSnd); play('over',{db:-2});
+  if(S.money>S.best){ S.best=S.money; try{ localStorage.setItem('smash_best',String(Math.round(S.best))); }catch(e){} S.newBest=true; }
+}
+function update(dt){
+  if(S.mode==='play'){
+    S.t+=dt;
+    S.speed=Math.min(T.runSpeedMax,T.runSpeed+S.t*T.speedRamp);
+    S.camX+=S.speed*dt;
+    spawnAhead();
+    updatePlayer(dt);
+    const p=S.player;
+    if(p.x-S.camX>VIEWW*0.62) S.camX=p.x-VIEWW*0.62;
+    if(p.x-BODY.r<S.camX) die();
+    if(S.comboT>0){ S.comboT-=dt; if(S.comboT<=0) S.combo=0; }
+  } else { if(S.mode==='dead') S.deadT+=dt; S.titleT=(S.titleT||0)+dt; updateAnim(S.player,dt); }
+  for(const g of S.geysers){
+    g.t-=dt;
+    const k=Math.min(1,g.t/0.8);
+    burst('drop',g.x+rnd(-8,8),GROUND-20,Math.round(5*k),{ang:-Math.PI/2,spread:0.18,speed:1150*k+200});
+    for(const q of S.pieces) if(!q.dead&&Math.abs(q.x-g.x)<30&&q.y>200){ q.sleep=false; q.vy=Math.max(-700,q.vy-4200*dt); q.wv+=rnd(-3,3); }
+    if(g.t>2.6) play('splash',{db:-2,pan:panOf(g.x)});
+  }
+  S.geysers=S.geysers.filter(g=>g.t>0);
+  // pieces in small steps so fast ones don't tunnel through the street
+  const sub=Math.max(1,Math.ceil(dt/(1/120)));
+  for(let i=0;i<sub;i++) updatePieces(dt/sub);
+  updateParts(dt);
+  for(const o of S.objs){ if(o.flash>0) o.flash-=dt; if(o.wob>0) o.wob=Math.max(0,o.wob-dt*6); }
+  updateCamera(dt);
+  if(S.pendingPick&&S.mode==='play'){ S.pendingPick=false; openUpgradePick(); }
+  for(const c of S.callouts) c.t+=dt; S.callouts=S.callouts.filter(c=>c.t<c.life);
+  for(const c of S.pops) c.t+=dt; S.pops=S.pops.filter(c=>c.t<c.life);
+  S.objs=S.objs.filter(o=>!o.dead&&o.x+o.w>S.camX-300);
+  S.pieces=S.pieces.filter(q=>!q.dead&&q.x>S.camX-260&&q.y<GROUND+600);
+  S.craters=S.craters.filter(c=>c.x>S.camX-120);
+}
+
+/* ------------------------------------------------------------- input */
+const touches=new Map();
+const SWIPE_PX=()=>Math.max(26,Math.min(60,innerHeight*0.07));
+function pressStart(id,x,y){
+  unlockAudio();
+  if(S.mode==='title'){ newGame('play'); touches.set(id,{x0:x,y0:y,t0:now(),consumed:true}); return; }
+  if(S.mode==='dead'){ if(S.deadT>0.9) newGame('play'); touches.set(id,{x0:x,y0:y,t0:now(),consumed:true}); return; }
+  touches.set(id,{x0:x,y0:y,t0:now(),swiped:false,consumed:false});
+}
+function pressMove(id,x,y){
+  const t=touches.get(id); if(!t||t.swiped||t.consumed) return;
+  const dy=y-t.y0,dx=x-t.x0;
+  if(dy>SWIPE_PX()&&dy>Math.abs(dx)*1.1){ t.swiped=true; doSwipe(); }
+  else if(-dy>SWIPE_PX()&&-dy>Math.abs(dx)*1.1){ t.swiped=true; doJump(); }
+}
+function pressEnd(id){
+  unlockAudio(); // iOS only lets audio start on some gestures: try on release too
+  const t=touches.get(id); touches.delete(id);
+  if(!t||t.swiped||t.consumed) return;
+  const held=now()-t.t0;
+  if(held>=T.holdThreshold){
+    // PERFECT: let go inside the flash right after full charge
+    const over=held-T.holdThreshold-T.chargeFull;
+    doHeavy(clamp((held-T.holdThreshold)/T.chargeFull,0,1),over>=0&&over<=T.perfectWindow);
+  }
+  else doJab();
+}
+cv.addEventListener('pointerdown',e=>{ e.preventDefault(); try{ cv.setPointerCapture(e.pointerId); }catch(_){} pressStart('p'+e.pointerId,e.clientX,e.clientY); });
+cv.addEventListener('pointermove',e=>{ pressMove('p'+e.pointerId,e.clientX,e.clientY); });
+cv.addEventListener('pointerup',e=>{ e.preventDefault(); pressEnd('p'+e.pointerId); });
+cv.addEventListener('pointercancel',e=>{ touches.delete('p'+e.pointerId); });
+addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{
+  if(pickOpen){ const i=['Digit1','Digit2','Digit3'].indexOf(e.code); if(i>=0&&S.pickOptions&&S.pickOptions[i]&&!document.getElementById('upPick').classList.contains('locked')) chooseUpgrade(S.pickOptions[i]); return; }
+  if(e.repeat||!movesPanel.hidden) return;
+  if(e.code==='Space'||e.code==='KeyJ'||e.code==='KeyK'){ e.preventDefault(); pressStart('k',0,0); }
+  if(e.code==='KeyS'||e.code==='ArrowDown'){ e.preventDefault(); unlockAudio();
+    if(S.mode!=='play'){ pressStart('ks',0,0); touches.delete('ks'); } else doSwipe(); }
+  if(e.code==='KeyW'||e.code==='ArrowUp'){ e.preventDefault(); unlockAudio();
+    if(S.mode!=='play'){ pressStart('kw',0,0); touches.delete('kw'); } else doJump(); }
+});
+addEventListener('keyup',e=>{ if(!movesPanel.hidden) return; if(e.code==='Space'||e.code==='KeyJ'||e.code==='KeyK') pressEnd('k'); });
+
+/* ------------------------------------------------------------- render */
+let skyGrad=null;
+const bgCache=new Map();
+function mulberry(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return((t^t>>>14)>>>0)/4294967296; }; }
+const BG_W=1200;
+const LAYERS=[
+  {k:0.16,base:GROUND-26,col:'#2b2546',win:'255,196,130',lit:0.1,hmin:110,hmax:320},
+  {k:0.42,base:GROUND,col:'#1d1931',win:'255,214,140',lit:0.32,hmin:190,hmax:470,store:true},
+];
+function bgChunk(li,i){
+  const key=li+':'+i; let c=bgCache.get(key); if(c) return c;
+  const L=LAYERS[li],r=mulberry(i*7919+li*104729+11),res=Math.min(SCALE,1.25);
+  c=document.createElement('canvas'); c.width=Math.ceil(BG_W*res); c.height=Math.ceil(L.base*res);
+  const g=c.getContext('2d'); g.scale(res,res);
+  let x=r()*30;
+  while(x<BG_W-60){
+    const w=Math.min(BG_W-x-6,60+r()*130),h=L.hmin+r()*(L.hmax-L.hmin),top=L.base-h;
+    g.fillStyle=L.col; g.fillRect(x,top,w,h);
+    if(r()<0.35){ g.fillRect(x+w*0.3,top-14,w*0.25,14); }
+    if(li===1&&r()<0.25){ g.fillRect(x+w*0.6,top-36,3,36); }
+    for(let wy=top+14;wy<L.base-(L.store?70:16);wy+=22) for(let wx=x+9;wx<x+w-12;wx+=17){
+      const q=r();
+      if(q<L.lit){ g.fillStyle=`rgba(${L.win},${0.45+r()*0.45})`; g.fillRect(wx,wy,8,11); }
+      else if(li===1&&q<0.6){ g.fillStyle='#26213b'; g.fillRect(wx,wy,8,11); }
+    }
+    if(L.store){
+      g.fillStyle=`rgba(255,${190+(r()*50|0)},${120+(r()*60|0)},.55)`; g.fillRect(x+6,L.base-54,w-12,40);
+      g.fillStyle=pick(['#b8403a','#3a6fb8','#3a9a6a','#c28a2e','#7a4ab0']); g.fillRect(x+3,L.base-66,w-6,12);
+    }
+    x+=w+r()*14;
+  }
+  bgCache.set(key,c); if(bgCache.size>16) bgCache.delete(bgCache.keys().next().value);
+  return c;
+}
+function render(){
+  const W=cv.width,H=cv.height,camY=S.camY;
+  ctx.setTransform(1,0,0,1,0,0);
+  // the sky, its horizon pinned to the street line wherever the camera is
+  const gy=(GROUND-camY)*SCALE;
+  const sky=ctx.createLinearGradient(0,gy-GROUND*SCALE,0,gy);
+  sky.addColorStop(0,'#13112a'); sky.addColorStop(0.5,'#3a2352'); sky.addColorStop(0.82,'#a24c5e'); sky.addColorStop(1,'#ee8a5c');
+  ctx.fillStyle=sky; ctx.fillRect(0,0,W,H);
+  const shx=(Math.random()*2-1)*S.shake*SCALE, shy=(Math.random()*2-1)*S.shake*SCALE;
+  // skyline, with a little vertical parallax as he goes up
+  const base=camBaseY(),bgY=base+(camY-base)*0.35;
+  for(let li=0;li<LAYERS.length;li++){
+    const L=LAYERS[li],off=S.camX*L.k;
+    ctx.setTransform(SCALE,0,0,SCALE,shx*L.k,shy*L.k-bgY*SCALE);
+    const i0=Math.floor(off/BG_W);
+    for(let i=i0;i*BG_W-off<VIEWW;i++){ const c=bgChunk(li,i); ctx.drawImage(c,i*BG_W-off,0,BG_W,L.base); }
+  }
+  // Pushed back: a dark haze over everything behind the street, so what he
+  // can hit and what can stop him reads at a glance.
+  ctx.setTransform(1,0,0,1,0,0); ctx.fillStyle='rgba(10,8,22,.5)'; ctx.fillRect(0,0,W,H);
+  // world
+  const wx=-S.camX*SCALE+shx,wy=-camY*SCALE+shy;
+  ctx.setTransform(SCALE,0,0,SCALE,wx,wy);
+  const x0=S.camX-20,x1=S.camX+VIEWW+20;
+  ctx.fillStyle='#4f5561'; ctx.fillRect(x0,GROUND,x1-x0,30);
+  ctx.fillStyle='#646b78'; ctx.fillRect(x0,GROUND,x1-x0,4);
+  ctx.strokeStyle='rgba(0,0,0,.25)'; ctx.lineWidth=2; ctx.beginPath();
+  for(let x=Math.floor(x0/90)*90;x<x1;x+=90){ ctx.moveTo(x,GROUND+4); ctx.lineTo(x-8,GROUND+30); } ctx.stroke();
+  ctx.fillStyle='#727a87'; ctx.fillRect(x0,GROUND+30,x1-x0,6);
+  ctx.fillStyle='#1d1f26'; ctx.fillRect(x0,GROUND+36,x1-x0,600);
+  ctx.fillStyle='rgba(235,225,190,.35)';
+  for(let x=Math.floor(x0/140)*140;x<x1;x+=140) ctx.fillRect(x,GROUND+86,70,5);
+  // craters
+  for(const c of S.craters){
+    if(c.x<x0-60||c.x>x1+60) continue;
+    const r=mulberry(c.seed|0);
+    ctx.fillStyle='rgba(20,18,24,.55)'; ctx.beginPath(); ctx.ellipse(c.x,GROUND+5,c.w,7,0,0,6.283); ctx.fill();
+    ctx.strokeStyle='rgba(15,15,20,.7)'; ctx.lineWidth=1.6; ctx.beginPath();
+    for(let k=0;k<7;k++){ let a=(k/7)*Math.PI+r()*0.4,x=c.x,y=GROUND+3; ctx.moveTo(x,y);
+      for(let s=0;s<3;s++){ x+=Math.cos(a)*c.w*0.45*(1-r()*0.4)*(r()<0.5?1:-1); y+=r()*9; ctx.lineTo(x,Math.min(y,GROUND+30)); } }
+    ctx.stroke();
+  }
+  // lamp light
+  for(const o of S.objs){
+    if(o.type!=='lamp'||o.x>x1||o.x+o.w<x0) continue;
+    const lx=o.x+82,ly=o.y+44;
+    const gr=ctx.createRadialGradient(lx,ly,4,lx,ly,170); gr.addColorStop(0,'rgba(255,226,150,.30)'); gr.addColorStop(1,'rgba(255,226,150,0)');
+    ctx.fillStyle=gr; ctx.beginPath(); ctx.moveTo(lx-14,ly); ctx.lineTo(lx+14,ly); ctx.lineTo(lx+110,GROUND+30); ctx.lineTo(lx-110,GROUND+30); ctx.closePath(); ctx.fill();
+  }
+  // Rubble first, standing things over it: nothing that can stop him is
+  // ever hidden behind debris.
+  for(const p of S.pieces){
+    if(p.dead||p.x<x0-p.r||p.x>x1+p.r) continue;
+    const c=Math.cos(p.a)*SCALE,s=Math.sin(p.a)*SCALE;
+    ctx.setTransform(c,s,-s,c,(p.x-S.camX)*SCALE+shx,(p.y-camY)*SCALE+shy);
+    ctx.drawImage(p.cv,-p.ox,-p.oy,p.w,p.h);
+  }
+  ctx.setTransform(SCALE,0,0,SCALE,wx,wy);
+  for(const o of S.objs){
+    if(o.x>x1||o.x+o.w<x0) continue;
+    const wob=o.wob>0?Math.sin(S.t*70+o.id)*o.wob*2.4:0;
+    if(o.def.crate){ // power crates glow so they read as a prize
+      const gl=0.35+0.2*Math.sin(S.t*6);
+      const gr=ctx.createRadialGradient(o.x+o.w/2,o.y+o.h/2,10,o.x+o.w/2,o.y+o.h/2,90);
+      gr.addColorStop(0,`rgba(255,220,120,${gl})`); gr.addColorStop(1,'rgba(255,220,120,0)');
+      ctx.fillStyle=gr; ctx.fillRect(o.x-60,o.y-60,o.w+120,o.h+120);
+    }
+    ctx.drawImage(o.spr,o.x-PAD+wob,o.y-PAD,o.w+PAD*2,o.h+PAD*2);
+    if(o.flash>0){
+      if(!o.white||o.whiteDirty){
+        o.white=o.white||document.createElement('canvas'); o.white.width=o.spr.width; o.white.height=o.spr.height;
+        const g=o.white.getContext('2d'); g.clearRect(0,0,o.white.width,o.white.height); g.globalCompositeOperation='source-over';
+        g.drawImage(o.spr,0,0); g.globalCompositeOperation='source-in'; g.fillStyle='#fff'; g.fillRect(0,0,o.white.width,o.white.height);
+        o.whiteDirty=false;
+      }
+      ctx.globalAlpha=clamp(o.flash/0.09,0,1)*0.85; ctx.drawImage(o.white,o.x-PAD+wob,o.y-PAD,o.w+PAD*2,o.h+PAD*2); ctx.globalAlpha=1;
+    }
+  }
+  drawLaunchMeter(S.player);
+  drawPlayer(S.player);
+  drawParts();
+  // pop-up words in the world (PERFECT, BIG SLAM)
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  for(const c of S.pops){
+    const u=c.t/c.life,k=u<0.15?u/0.15:1;
+    ctx.globalAlpha=1-Math.max(0,(u-0.6)/0.4);
+    ctx.font=`900 ${Math.round(26+10*(1-k))}px system-ui,-apple-system,Arial`;
+    ctx.lineWidth=6; ctx.strokeStyle='rgba(20,10,30,.85)'; ctx.strokeText(c.text,c.x,c.y-u*30);
+    ctx.fillStyle=c.col; ctx.fillText(c.text,c.x,c.y-u*30);
+  }
+  ctx.globalAlpha=1;
+  // HUD (its own scale: same size on every screen)
+  ctx.setTransform(HSCALE,0,0,HSCALE,0,0);
+  const p=S.player;
+  if(S.mode==='play'){
+    const edge=clamp(1-(p.x-S.camX-BODY.r)/120,0,1);
+    if(edge>0){ const gr=ctx.createLinearGradient(0,0,140,0); gr.addColorStop(0,`rgba(255,40,40,${0.55*edge})`); gr.addColorStop(1,'rgba(255,40,40,0)'); ctx.fillStyle=gr; ctx.fillRect(0,0,140,VH); }
+  }
+  ctx.textBaseline='top'; ctx.textAlign='left';
+  ctx.fillStyle='rgba(0,0,0,.35)'; ctx.font='900 40px system-ui,-apple-system,Arial'; ctx.fillText(fmt(S.money),26+INSET_L,22);
+  ctx.fillStyle='#fff'; ctx.fillText(fmt(S.money),24+INSET_L,20);
+  ctx.font='700 13px system-ui,-apple-system,Arial'; ctx.fillStyle='rgba(255,255,255,.7)'; ctx.fillText('PROPERTY DAMAGE',26+INSET_L,64);
+  // upgrades so far
+  let ux=26+INSET_L;
+  ctx.font='800 12px system-ui,-apple-system,Arial';
+  for(const [k,u] of Object.entries(UPGRADES)){ const l=lvl(k); if(!l) continue;
+    const t=u.short+' '+l,w=ctx.measureText(t).width+12;
+    ctx.fillStyle=u.col; ctx.fillRect(ux,84,w,18); ctx.fillStyle='#14111c'; ctx.fillText(t,ux+6,87); ux+=w+6; }
+  if(S.combo>=4&&S.mode==='play'){ ctx.font='900 26px system-ui,-apple-system,Arial'; ctx.fillStyle='#ffd25a'; ctx.fillText('×'+comboMult().toFixed(1)+'  '+S.combo+' SMASHED',26+INSET_L,ux>26+INSET_L?108:84); }
+  ctx.textAlign='right'; ctx.font='800 20px system-ui,-apple-system,Arial'; ctx.fillStyle='rgba(255,255,255,.85)';
+  ctx.fillText(Math.floor(S.camX/40)+' m',HUDW-24-INSET_R,22);
+  ctx.font='700 13px system-ui,-apple-system,Arial'; ctx.fillStyle='rgba(255,255,255,.6)'; ctx.fillText('BEST '+fmt(S.best),HUDW-24-INSET_R,48);
+  // upgrade callouts, top centre
+  ctx.textAlign='center';
+  S.callouts.forEach((c,i)=>{ const u=c.t/c.life,a=u<0.1?u/0.1:1-Math.max(0,(u-0.75)/0.25),y=150+i*64-(u<0.1?(1-u/0.1)*20:0);
+    ctx.globalAlpha=a; ctx.font='900 30px system-ui,-apple-system,Arial'; ctx.lineWidth=6; ctx.strokeStyle='rgba(20,10,30,.85)';
+    ctx.strokeText(c.text,HUDW/2,y); ctx.fillStyle=c.col; ctx.fillText(c.text,HUDW/2,y);
+    ctx.font='700 16px system-ui,-apple-system,Arial'; ctx.strokeText(c.sub,HUDW/2,y+34); ctx.fillStyle='#fff'; ctx.fillText(c.sub,HUDW/2,y+34); });
+  ctx.globalAlpha=1;
+  if(S.mode==='title') overlay('SMASH RUNNER',['TAP  — jab (mash it)  ·  SWIPE UP  — jump','HOLD + RELEASE  — heavy · let go in the flash for a PERFECT punch','SWIPE DOWN  — ground punch launch (recharges) · in the air: slam, harder from higher','punch open POWER CRATES for upgrades','','tap to start'],0.55);
+  if(S.mode==='dead'&&S.deadT>0.35) overlay('LEFT BEHIND',[fmt(S.money)+' in damage · '+S.breaks+' things smashed',S.newBest?'NEW BEST':'best '+fmt(S.best),'',S.deadT>0.9?'tap to run again':''],0.6);
+  if(PORTRAIT){ ctx.setTransform(1,0,0,1,0,0); ctx.fillStyle='rgba(10,8,20,.92)'; ctx.fillRect(0,0,W,H); ctx.setTransform(DPR,0,0,DPR,0,0);
+    ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.font='800 22px system-ui,-apple-system,Arial'; ctx.fillText('turn your phone sideways',innerWidth/2,innerHeight/2); }
+}
+// The ground punch's recharge, as a ring on the street under him: fills as
+// it charges, flashes gold when ready, red if he tries too early.
+function drawLaunchMeter(p){
+  if(S.mode!=='play'||p.dead) return;
+  const gy=(p.support&&!p.support.dead?p.y:GROUND)+2, gx=p.x+2;
+  let floorY=GROUND+2;
+  for(const o of S.objs){ if(o.dead) continue; for(const b of o.wb) if(p.x>b.x0&&p.x<b.x1&&b.y0>=p.y-2&&b.y0<floorY) floorY=b.y0+2; }
+  const y=p.ground?gy:floorY,rx=34,ry=8;
+  const cd=launchCooldown(),k=cd>0?clamp(1-p.launchCD/cd,0,1):1;
+  ctx.save();
+  ctx.lineWidth=4; ctx.strokeStyle='rgba(0,0,0,.45)'; ctx.beginPath(); ctx.ellipse(gx,y,rx,ry,0,0,6.283); ctx.stroke();
+  if(k>=1){
+    const pulse=p.readyFlash>0?1+p.readyFlash*1.5:1;
+    ctx.strokeStyle='#ffd25a'; ctx.lineWidth=3*pulse; ctx.beginPath(); ctx.ellipse(gx,y,rx*pulse,ry*pulse,0,0,6.283); ctx.stroke();
+  } else {
+    ctx.strokeStyle=p.cdDeny>0?'#ff4a4a':'rgba(120,200,255,.9)'; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.ellipse(gx,y,rx,ry,0,-Math.PI/2,-Math.PI/2+k*6.283); ctx.stroke();
+  }
+  ctx.restore();
+}
+function overlay(title,lines,alpha){
+  ctx.fillStyle=`rgba(10,8,20,${alpha})`; ctx.fillRect(0,0,HUDW,VH);
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.font='900 64px system-ui,-apple-system,Arial'; ctx.fillStyle='#fff'; ctx.fillText(title,HUDW/2,VH*0.3);
+  ctx.font='600 20px system-ui,-apple-system,Arial'; ctx.fillStyle='rgba(255,255,255,.88)';
+  lines.forEach((l,i)=>ctx.fillText(l,HUDW/2,VH*0.3+70+i*32));
+}
+function drawParts(){
+  for(const p of S.parts){
+    const t=p.life/p.max,a=1-t;
+    switch(p.kind){
+      case 'spark': ctx.strokeStyle=p.col; ctx.globalAlpha=a; ctx.lineWidth=2.2; ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(p.x-p.vx*0.03,p.y-p.vy*0.03); ctx.stroke(); break;
+      case 'drop': ctx.strokeStyle=p.col; ctx.globalAlpha=0.85*a+0.15; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(p.x-p.vx*0.02,p.y-p.vy*0.02); ctx.stroke(); break;
+      case 'dust': ctx.fillStyle=p.col; ctx.globalAlpha=0.45*a; ctx.beginPath(); ctx.arc(p.x,p.y,p.size*(0.6+t*1.2),0,6.283); ctx.fill(); break;
+      case 'glint': ctx.fillStyle='#fff'; ctx.globalAlpha=a*(0.5+0.5*Math.sin(p.life*40)); ctx.fillRect(p.x-1.5,p.y-1.5,3,3); break;
+      case 'leaf': ctx.fillStyle=p.col; ctx.globalAlpha=Math.min(1,a*3); ctx.beginPath(); ctx.ellipse(p.x,p.y,5,2.6,p.a,0,6.283); ctx.fill(); break;
+      case 'paper': ctx.fillStyle=p.col; ctx.globalAlpha=Math.min(1,a*3); ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.a); ctx.fillRect(-5,-3.5,10,7); ctx.restore(); break;
+      case 'ring': ctx.strokeStyle='#fff'; ctx.globalAlpha=0.7*a; ctx.lineWidth=4*a+1; ctx.beginPath(); ctx.ellipse(p.x,p.y,p.size*(0.2+t*0.8),p.size*(0.2+t*0.8)*0.45,0,0,6.283); ctx.stroke(); break;
+      case 'flash': ctx.fillStyle='#fff'; ctx.globalAlpha=0.9*a; ctx.beginPath(); ctx.arc(p.x,p.y,p.size*(0.6+t*0.6),0,6.283); ctx.fill(); break;
+    }
+  }
+  ctx.globalAlpha=1;
+}
+
+/* ------------------------------------------------------- the runner */
+// Drawn by Stick Fight's own look (outline, bandana, feet, far-limb shading).
+function drawPlayer(p){
+  if(!RIG||!p.sk) return;
+  const fade=p.dead?clamp(1-S.deadT*1.5,0,1):1; if(fade<=0) return;
+  ctx.save();
+  ctx.translate(p.x,p.y); ctx.scale(T.heroScale,T.heroScale); ctx.translate(-p.x,-p.y);
+  if(p.charging&&p.charge>0){ const j=p.charge*1.6; ctx.translate(rnd(-j,j),rnd(-j,j)*0.5); } // the strain of a full wind-up
+  ctx.globalAlpha=fade;
+  RIG.drawFighterLook(ctx,p.look,p.sk,RIG.hero,1);
+  if(p.charging){
+    // PERFECT timing: a ring closes in on his fist as the charge builds. It
+    // meets the fist at full charge and flashes gold for T.perfectWindow -
+    // let go then. Missed it: the ring goes grey (still a full-power punch).
+    const e=slotEntry(p.ground?'heavy':'fling'),h=e.hits&&e.hits[0],fist=p.sk[h&&h.joint||'hdF']||p.sk.hdF;
+    const held=heldTime(),u=clamp((held-T.holdThreshold)/T.chargeFull,0,1),over=held-T.holdThreshold-T.chargeFull;
+    const R0=13;
+    ctx.lineWidth=1.5; ctx.strokeStyle='rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(fist.x,fist.y,R0,0,6.283); ctx.stroke();
+    if(over<0){
+      ctx.strokeStyle=`rgba(255,214,110,${0.4+0.5*u})`; ctx.lineWidth=2+2*u;
+      ctx.beginPath(); ctx.arc(fist.x,fist.y,lerp(58,R0,u),0,6.283); ctx.stroke();
+    } else if(over<=T.perfectWindow){
+      // NOW: a solid gold burst you can't miss
+      const f=1-over/T.perfectWindow;
+      ctx.fillStyle=`rgba(255,214,70,${0.55+0.35*f})`; ctx.beginPath(); ctx.arc(fist.x,fist.y,R0+9,0,6.283); ctx.fill();
+      ctx.strokeStyle='#ffffff'; ctx.lineWidth=5; ctx.beginPath(); ctx.arc(fist.x,fist.y,R0+9,0,6.283); ctx.stroke();
+      ctx.strokeStyle=`rgba(255,240,170,${f})`; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(fist.x,fist.y,R0+9+(1-f)*26,0,6.283); ctx.stroke();
+    } else {
+      ctx.strokeStyle='rgba(170,170,190,.6)'; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(fist.x,fist.y,R0+2,0,6.283); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+/* --------------------------------------------------------------- loop */
+let last=now(),paused=false;
+function frame(){
+  const t=now(); let rdt=Math.min(1/30,t-last); last=t;
+  if(!paused&&!PORTRAIT){
+    let dt=rdt;
+    if(S.freeze>0){ S.freeze-=rdt; dt=0; }
+    if(S.slowT>0){ S.slowT-=rdt; dt*=0.3; }
+    if(dt>0) update(dt);
+  }
+  S.shake*=Math.exp(-rdt*14); if(S.shake<0.2) S.shake=0;
+  render();
+  requestAnimationFrame(frame);
+}
+
+/* -------------------------------------------------------- MOVES panel */
+const movesBtn=document.getElementById('movesBtn'),movesPanel=document.getElementById('movesPanel');
+const mpRows=document.getElementById('mpRows'),mpPreview=document.getElementById('mpPreview'),mpDebris=document.getElementById('mpDebris');
+const GROUP_ORDER=['Moves','Variants','Dormant (unused in Stick Fight)','Special','Movement (recorded)','Movement (clips)','Poses'];
+try{ T.debrisFinishes=localStorage.getItem('smash_debris_finishes')==='1'; T.runLegs=localStorage.getItem('smash_run_legs')!=='0'; }catch(e){}
+const mpShare=document.getElementById('mpShare'),mpShareOut=document.getElementById('mpShareOut');
+try{ const v=localStorage.getItem('smash_debris_share'); if(v!==null&&Number.isFinite(+v)) T.debrisShare=clamp(+v,0,1); }catch(e){}
+mpShare.addEventListener('input',()=>{ T.debrisShare=Number(mpShare.value); mpShareOut.textContent=Math.round(T.debrisShare*100)+'%'; try{ localStorage.setItem('smash_debris_share',String(T.debrisShare)); }catch(e){} });
+const mpLegs=document.getElementById('mpLegs'),mpLean=document.getElementById('mpLean'),mpLeanOut=document.getElementById('mpLeanOut');
+try{ const v=localStorage.getItem('smash_punch_lean'); if(v!==null&&Number.isFinite(+v)) T.punchLean=clamp(+v,0,1); }catch(e){}
+mpLean.addEventListener('input',()=>{ T.punchLean=Number(mpLean.value); mpLeanOut.textContent=Math.round(T.punchLean*100)+'%'; try{ localStorage.setItem('smash_punch_lean',String(T.punchLean)); }catch(e){} });
+mpLegs.addEventListener('change',()=>{ T.runLegs=mpLegs.checked; try{ localStorage.setItem('smash_run_legs',T.runLegs?'1':'0'); }catch(e){} });
+let previewSlot='jabA',previewT=0,previewLast=0;
+const previewLook={player:true,facing:1,grounded:true,ragdoll:false,footGrounded:true,footSwitchAge:9,breathT:0,wallRunSide:0};
+function buildPanel(){
+  mpRows.textContent='';
+  const groups=new Map();
+  for(const e of CAT.values()){ if(!groups.has(e.group)) groups.set(e.group,[]); groups.get(e.group).push(e); }
+  const order=[...GROUP_ORDER.filter(g=>groups.has(g)),...[...groups.keys()].filter(g=>!GROUP_ORDER.includes(g))];
+  for(const [slot,label] of SLOTS){
+    const pick=slotPick(slot),row=document.createElement('div'); row.className='row'; row.dataset.slot=slot;
+    const id='mp-'+slot;
+    const lab=document.createElement('label'); lab.htmlFor=id; lab.textContent=label;
+    const sel=document.createElement('select'); sel.id=id;
+    for(const g of order){ const og=document.createElement('optgroup'); og.label=g;
+      for(const e of groups.get(g)){ const o=document.createElement('option'); o.value=e.id; o.textContent=e.label+(e.id===SLOT_DEFAULTS[slot].id?'  (default)':''); og.appendChild(o); }
+      sel.appendChild(og); }
+    sel.value=pick.id;
+    const sp=document.createElement('div'); sp.className='speed';
+    const rng=document.createElement('input'); rng.type='range'; rng.min='0.25'; rng.max='3'; rng.step='0.05'; rng.value=String(pick.speed); rng.id=id+'-speed'; rng.setAttribute('aria-label',label+' speed');
+    const out=document.createElement('output'); out.textContent=pick.speed.toFixed(2)+'x';
+    sp.append('speed',rng,out);
+    const commit=()=>{ slotPicks[slot]={id:sel.value,speed:Number(rng.value)}; out.textContent=Number(rng.value).toFixed(2)+'x'; saveSlots(); focusRow(slot); };
+    sel.addEventListener('change',commit); rng.addEventListener('input',commit);
+    row.addEventListener('pointerdown',()=>focusRow(slot));
+    row.append(lab,sel,sp); mpRows.appendChild(row);
+  }
+  mpDebris.checked=!!T.debrisFinishes; mpLegs.checked=!!T.runLegs;
+  mpShare.value=String(T.debrisShare); mpShareOut.textContent=Math.round(T.debrisShare*100)+'%';
+  mpLean.value=String(T.punchLean); mpLeanOut.textContent=Math.round(T.punchLean*100)+'%';
+  focusRow(previewSlot);
+}
+function focusRow(slot){ previewSlot=slot; previewT=0; for(const r of mpRows.children) r.classList.toggle('on',r.dataset.slot===slot); }
+mpDebris.addEventListener('change',()=>{ T.debrisFinishes=mpDebris.checked; try{ localStorage.setItem('smash_debris_finishes',T.debrisFinishes?'1':'0'); }catch(e){} });
+document.getElementById('mpReset').addEventListener('click',()=>{ slotPicks={}; saveSlots(); buildPanel(); });
+function openPanel(){ if(!movesPanel.hidden) return; buildPanel(); movesPanel.hidden=false; paused=true; touches.clear(); previewLast=now(); requestAnimationFrame(previewLoop); }
+function closePanel(){ if(movesPanel.hidden) return; movesPanel.hidden=true; if(!pickOpen){ paused=false; last=now(); } }
+movesBtn.addEventListener('click',()=>movesPanel.hidden?openPanel():closePanel());
+document.getElementById('mpClose').addEventListener('click',closePanel);
+// The focused row's clip, looping, drawn exactly as in the game.
+function previewLoop(){
+  if(movesPanel.hidden) return;
+  const t=now(),dt=Math.min(0.05,t-previewLast); previewLast=t;
+  const c=mpPreview,dpr=Math.min(window.devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight;
+  if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){ c.width=Math.round(w*dpr); c.height=Math.round(h*dpr); }
+  const g=c.getContext('2d'); g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,c.width,c.height);
+  const e=slotEntry(previewSlot),rate=slotRate(previewSlot);
+  const len=e.kind==='pose'?1:e.dur/rate,cycle=len+(e.loop||e.kind==='pose'?0:0.35);
+  previewT=(previewT+dt)%cycle;
+  const pose=sampleEntry(e,Math.min(previewT,len)*rate);
+  if(pose&&RIG){
+    for(const k in RIG.STANCE) if(pose[k]===undefined) pose[k]=RIG.STANCE[k];
+    const k=h/170,fy=h*0.86; g.setTransform(dpr*k,0,0,dpr*k,0,0);
+    const cx=w/2/k,gy=fy/k;
+    g.fillStyle='#2f2746'; g.fillRect(0,gy,w/k,h/k);
+    const grounded=!e.air;
+    previewLook.grounded=grounded; previewLook.footGrounded=grounded; previewLook.breathT+=dt;
+    RIG.drawFighterLook(g,previewLook,RIG.skeleton(pose,cx,gy,1,grounded),RIG.hero,1);
+    g.setTransform(dpr,0,0,dpr,0,0); g.fillStyle='rgba(238,232,246,.75)'; g.font='600 12px system-ui,-apple-system,Arial';
+    g.fillText(e.label||e.id,10,18);
+  }
+  requestAnimationFrame(previewLoop);
+}
+addEventListener('keydown',e=>{
+  if(e.code==='KeyM'){ movesPanel.hidden?openPanel():closePanel(); }
+  else if(e.code==='Escape') closePanel();
+},true);
+
+resize();
+newGame('title');
+requestAnimationFrame(frame);
+
+// test / tuning hooks
+window.SR={T,get S(){ return S; },newGame,step(dt=1/60,n=1){ for(let i=0;i<n;i++) update(dt); },render,
+  press(id='t'){ pressStart(id,0,0); },release(id='t'){ pressEnd(id); },jab:()=>doJab(),heavy:(c,perfect)=>doHeavy(c,perfect),swipe:()=>doSwipe(),jump:()=>doJump(),pickUpgrade:i=>S.pickOptions&&chooseUpgrade(S.pickOptions[i]),get pickOpen(){ return pickOpen; },
+  spawn(type,dx=200){ const o=spawnObj(type,S.player.x+dx); S.objs.sort((a,b)=>a.x-b.x); return o; },
+  clear(){ S.objs.length=0; S.nextSpawn=S.camX+VIEWW+400; },
+  set paused(v){ paused=v; },get paused(){ return paused; },
+  CAT,SLOTS,slotPick,setSlot(slot,id,speed){ slotPicks[slot]={id,speed:speed??slotPick(slot).speed}; },openPanel,closePanel};
+</script>
+<script>
+// The phone app: an offline worker that also lets each deploy arrive on its own.
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
+</body>
+</html>
